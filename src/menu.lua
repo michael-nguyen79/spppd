@@ -926,6 +926,32 @@ menu.setupText = setupText
 -- set, on the next screen, or the server's in a quick match, so a joiner never
 -- sees choices that wouldn't count. Once connecting, there's nothing left to
 -- choose and the status gets the room.
+-- The track this driver would like in a quick match, and how many in the room
+-- picked it. The race goes to the track with the most picks.
+local function pickRow()
+  local names, titles = { "any" }, { any = "ANY" }
+  for _, entry in ipairs(catalog.builtin()) do
+    names[#names + 1] = entry.name
+    titles[entry.name] = entry.title
+  end
+  local function shift(d)
+    local picked = cycle(names, network.myPick or "any", d)
+    network.pickTrack(picked ~= "any" and picked or nil)
+  end
+  return {
+    label = "TRACK",
+    value = function()
+      local id = network.myPick
+      if not id then return "ANY" end
+      local count = network.pickCounts()[id] or 0
+      return count > 1 and string.format("%s (%d)", titles[id], count) or titles[id]
+    end,
+    left = function() shift(-1) end,
+    right = function() shift(1) end,
+    activate = function() shift(1) end,
+  }
+end
+
 local function typingCode()
   return ui.editing and ui.editing.field == "room" and ui.editing.value ~= ""
 end
@@ -948,7 +974,14 @@ local function onlineRows()
       ui.editing.field = "room"
     end }
   if busy and (network.role == "queue" or network.isMatch()) then
-    return { { label = "CANCEL", activate = function() network.disconnect() end }, back }
+    -- TRACK stays put once picks close, so the rows don't move under the cursor.
+    local rows = { { label = "CANCEL", activate = function() network.disconnect() end } }
+    if network.match and network.match.canPick then
+      rows[2] = pickRow()
+      rows[2].disabled = not network.picksOpen()
+    end
+    rows[#rows + 1] = back
+    return rows
   end
   if busy then
     local rows = { room }

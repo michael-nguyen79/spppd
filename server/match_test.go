@@ -477,3 +477,53 @@ func TestAVersionTwoDatabaseGainsQuickMatch(t *testing.T) {
 		t.Fatalf("races %q", lines)
 	}
 }
+
+func TestDriversPickTheQuickMatchTrack(t *testing.T) {
+	relay, sent, now := setup()
+	one, two, three := driverAt(1), driverAt(2), driverAt(3)
+	queueIn(t, relay, sent, one)
+	pick := func(from *net.UDPAddr, id string) { relay.Handle([]byte("event|pick|"+id+"|"), from) }
+	other := "touge"
+	if lastMatch(sent, one)[3] == other {
+		other = "oasis"
+	}
+	pick(one, other)
+	got := lastMatch(sent, one)
+	if got[3] != other || got[4] != "2" || got[9] != "1:"+other || got[10] != "1" {
+		t.Fatalf("a driver alone picks the track: %v", got)
+	}
+	pick(one, "nowhere")
+	if lastMatch(sent, one)[3] != other {
+		t.Fatal("an unknown track is ignored")
+	}
+
+	queueIn(t, relay, sent, two)
+	queueIn(t, relay, sent, three)
+	pick(two, "boat")
+	if got := lastMatch(sent, one); got[3] != other {
+		t.Fatalf("a tie keeps the track: %v", got)
+	}
+	pick(three, "boat")
+	if got := lastMatch(sent, one); got[3] != "boat" || got[4] != "5" || got[9] != "1:"+other+",2:boat,3:boat" {
+		t.Fatalf("the most picks win: %v", got)
+	}
+	pick(three, "any")
+	if got := lastMatch(sent, one); got[3] != "boat" || got[9] != "1:"+other+",2:boat" {
+		t.Fatalf("taking a pick back on a tie keeps the track: %v", got)
+	}
+	relay.Handle([]byte("event|leave|"), two)
+	if got := lastMatch(sent, one); got[3] != other {
+		t.Fatalf("a driver's pick leaves with them: %v", got)
+	}
+
+	*now = now.Add(relay.fillTime - pickClose)
+	talk(relay, one, three)
+	pick(three, "speedway")
+	pick(one, "speedway")
+	if room := roomOf(relay, one); room.Race.Track != other || relay.picksOpen(room) {
+		t.Fatalf("picks close before the start: %+v", room.Race)
+	}
+	if got := relay.matchEvent(roomOf(relay, one)); !strings.HasSuffix(got, "|0") {
+		t.Fatalf("and the match says so: %v", got)
+	}
+}

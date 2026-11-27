@@ -26,6 +26,9 @@ const (
 	maxCooldown   = time.Hour
 	keptApart     = 30 * time.Minute
 	notStarted    = "The race didn't start"
+	// Track picks close this long before the room stops filling, so every game
+	// has the same track when the leader's starts it.
+	pickClose = 3 * time.Second
 	votedOut      = "The other drivers voted you out"
 )
 
@@ -113,6 +116,87 @@ func (r *Relay) pickRace() MatchRace {
 		r.recent = r.recent[1:]
 	}
 	return MatchRace{Track: track.ID, Laps: track.Laps, Time: matchTimes[mrand.IntN(len(matchTimes))]}
+}
+
+// matchTrack is the built-in with that ID, or false.
+func matchTrack(id string) (MatchRace, bool) {
+	for _, track := range matchTracks {
+		if track.ID == id {
+			return MatchRace{Track: track.ID, Laps: track.Laps}, true
+		}
+	}
+	return MatchRace{}, false
+}
+
+// picksOpen says whether the drivers in a relay-made room can still change its track.
+func (r *Relay) picksOpen(room *Room) bool {
+	return !room.Locked && (room.FillBy.IsZero() || r.now().Before(room.FillBy.Add(-pickClose)))
+}
+
+// pick is a driver choosing the track they want, or "any". Callers hold the lock.
+func (r *Relay) pick(client *Client, parts []string) {
+	room := client.Room
+	if room.Kind == "" || len(parts) < 3 || !r.picksOpen(room) {
+		return
+	}
+	id := parts[2]
+	if id == "any" {
+		id = ""
+	} else if _, found := matchTrack(id); !found {
+		return
+	}
+	if room.Picks[client.Slot] == id {
+		r.announce(room) // the answer may have been lost
+		return
+	}
+	if room.Picks == nil {
+		room.Picks = make(map[int]string)
+	}
+	if id == "" {
+		delete(room.Picks, client.Slot)
+	} else {
+		room.Picks[client.Slot] = id
+	}
+	r.settleTrack(room)
+	r.announce(room)
+}
+
+// settleTrack races the most-picked track. A tie keeps the track if it's one of
+// those tied, so a pick never moves the race to a track nobody chose over it;
+// otherwise one of them at random. With no picks the relay's own choice stands.
+func (r *Relay) settleTrack(room *Room) {
+	counts := make(map[string]int)
+	best := 0
+	for _, id := range room.Picks {
+		counts[id]++
+		best = max(best, counts[id])
+	}
+	if best == 0 || counts[room.Race.Track] == best {
+		return
+	}
+	var tied []string
+	for _, track := range matchTracks {
+		if counts[track.ID] == best {
+			tied = append(tied, track.ID)
+		}
+	}
+	race, _ := matchTrack(tied[mrand.IntN(len(tied))])
+	race.Time = room.Race.Time
+	room.Race = race
+}
+
+// picksField is seat:track for each driver who picked, in seat order.
+func (room *Room) picksField() string {
+	seats := make([]int, 0, len(room.Picks))
+	for seat := range room.Picks {
+		seats = append(seats, seat)
+	}
+	sort.Ints(seats)
+	out := make([]string, len(seats))
+	for i, seat := range seats {
+		out[i] = fmt.Sprintf("%d:%s", seat, room.Picks[seat])
+	}
+	return strings.Join(out, ",")
 }
 
 func newMatchCode() string {
@@ -243,7 +327,8 @@ func (r *Relay) queue(mode string, features int, proto string, addr *net.UDPAddr
 
 // matchEvent is what a driver in a relay-made room hears after each room event:
 // the race, the seconds until it stops filling (-1 while alone), how many are on
-// the relay, and the votes against each seat.
+// the relay, the votes against each seat, each seat's track pick, and whether
+// picks are still open.
 func (r *Relay) matchEvent(room *Room) string {
 	startIn := -1
 	if !room.FillBy.IsZero() {
@@ -260,8 +345,14 @@ func (r *Relay) matchEvent(room *Room) string {
 	for i, seat := range seats {
 		votes[i] = fmt.Sprintf("%d:%d", seat, len(room.Votes[seat]))
 	}
-	return fmt.Sprintf("event|match|%s|%s|%d|%s|%d|%d|%s", room.Kind, room.Race.Track, room.Race.Laps,
-		room.Race.Time, startIn, len(r.clients), strings.Join(votes, ","))
+	// PICKS is last, so a game from before picks reads the rest as it did. OPEN
+	// is 1 while picks can still change the track.
+	open := 0
+	if r.picksOpen(room) {
+		open = 1
+	}
+	return fmt.Sprintf("event|match|%s|%s|%d|%s|%d|%d|%s|%s|%d", room.Kind, room.Race.Track, room.Race.Laps,
+		room.Race.Time, startIn, len(r.clients), strings.Join(votes, ","), room.picksField(), open)
 }
 
 // dropVotes forgets the votes by and against a seat that has gone.
