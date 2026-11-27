@@ -719,6 +719,9 @@ local function updateOnline(dt)
       rm.setToast("CONNECTION LOST  GETTING BACK IN", colors.marshal, 4)
     elseif n.kind == "back" then
       rm.setToast("BACK ONLINE", colors.marshal, 3)
+    elseif n.kind == "race" then
+      local setup = network.setup
+      rm.setToast("NEXT RACE: " .. (setup and setup.title or "NEW TRACK"), colors.marshal, 4)
     elseif n.kind == "vote" then
       -- Everyone hears, the driver it's about too, so a vote is never a surprise.
       local car = carInSeat(race, n.slot)

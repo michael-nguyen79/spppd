@@ -1605,7 +1605,7 @@ forwards with the sender's seat, as `2|sync|...`, so a client can't pose as anot
 | `event\|match\|kind\|track\|laps\|time\|startIn\|online\|votes` | Relay to client | After each `room` in a quick match: the relay's race, whole seconds until it stops filling (`-1` while alone), drivers on the relay, `seat:count,…` votes, then `seat:track,…` picks and `1` while picks are open (both left off by older relays) |
 | `event\|error\|reason` | Relay to client | Refused entry, or refused a seat back |
 | `event\|closed\|reason` | Relay to client | Removed: a closed room, a ban, a restart |
-| `hello\|car\|paint\|have\|ready\|vote\|features\|handling\|gearbox` | Everyone | Who I am, whether I hold the track, the round I'm ready for, the round I've asked for, my `FEATURES`, and the handling and gearbox I drive with (3.0 stops after `features`) |
+| `hello\|car\|paint\|have\|ready\|vote\|features\|handling\|gearbox\|race` | Everyone | Who I am, whether I hold the track, the round I'm ready for, the round I've asked for, my `FEATURES`, the handling and gearbox I drive with (3.0 stops after `features`), and `hash:laps:time` of the race my rematch vote is for (4.0 stops after `gearbox`, and its vote always counts) |
 | `setup\|round\|hash\|chunks\|laps\|time\|startAt\|title\|needs` | Leader | The race, when it starts, and the `FEATURES` it needs |
 | `ping\|t`, `pong\|seat\|t\|leaderTime` | Clients and leader | Finding the leader's clock |
 | `need\|hash\|1,2,3`, `chunk\|hash\|n\|text` | Clients and leader | Fetching a track |
@@ -1855,6 +1855,16 @@ the room stops filling, so every game has the same track when the leader starts;
 row stays, greyed. A driver waiting alone sets the track, and others joining can
 outvote them. The game keeps its pick for the next quick match. A relay from before
 picks sends no PICKS field, so the game shows no TRACK row.
+
+**Changing car or track in a room.** CHANGE CAR, in the room before the start and on
+the results between races, opens CAR, PAINT, HANDLING and GEARBOX; each change goes out
+in the next hello (`network.setMe`) and takes back this driver's rematch vote, since the
+hello carries the car with the vote. The host of a room they made also has CHANGE
+TRACK (TRACK, LAPS, TIME), which goes out as a new setup on DONE (`network.changeRace`);
+the others fetch the track if they need to, take back their votes and see `NEXT RACE:`.
+Each hello says which race its vote is for, and the host counts only votes for the
+current one, so a vote for the old track never starts the new one. A quick match has
+CHANGE CAR only.
 
 REMATCH works as in any room. FIND ANOTHER on the results leaves and queues again with
 the same car and setup.

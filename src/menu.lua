@@ -914,6 +914,35 @@ local function onlineSelf()
   return { car = currentCar().id, paint = settings.hue, handling = onlineHandling(), gearbox = settings.gearbox }
 end
 
+-- CHANGE CAR in a room or between races: the same rows as the ONLINE screen,
+-- and each change goes straight to the others.
+local function sendSelf() network.setMe(onlineSelf()) end
+
+local function carChangeRows(done)
+  local handling = onlineHandlingRow()
+  local gearbox = stepper("GEARBOX", function() return settings.gearbox end, function(v) settings.gearbox = v end,
+    { "auto", "manual" }, { auto = "AUTO", manual = "MANUAL" })
+  for _, row in ipairs({ handling, gearbox }) do
+    local left, right = row.left, row.right
+    row.left = function() left() sendSelf() end
+    row.right = function() right() sendSelf() end
+    row.activate = row.right
+  end
+  return { carRow(nil, nil, sendSelf), paintRow(nil, nil, sendSelf), handling, gearbox,
+    { label = "DONE", activate = done } }
+end
+
+-- CHANGE TRACK, for the host of a room: the race goes to the others on DONE.
+local function trackChangeRows(done)
+  return { trackRow(), lapsRow(), timeRow(), { label = "DONE", activate = function()
+      local entry = currentEntry()
+      local ok, message = network.changeRace({ def = entry.def, title = entry.title, laps = settings.laps,
+        time = settings.time })
+      if ok == false and message then network.message = message end
+      done()
+    end } }
+end
+
 -- How a driver's car is set up, for the lobby and the results. A 3.0 game
 -- doesn't say, and drives ARCADE.
 local function setupText(handling, gearbox)
@@ -973,6 +1002,17 @@ local function onlineRows()
       ui.startEditing("", function(v) if v ~= "" then network.roomCode = v:upper() end end, "^%w$", 6)
       ui.editing.field = "room"
     end }
+  if not busy or not network.canChangeCar() then menu.lobbyPanel = nil end
+  local function close() menu.lobbyPanel = nil end
+  if menu.lobbyPanel == "car" then return carChangeRows(close) end
+  if menu.lobbyPanel == "track" and network.canChangeRace() then return trackChangeRows(close) end
+  local function open(panel)
+    return function()
+      menu.lobbyPanel = panel
+      ui.focus.online = 1
+    end
+  end
+  local changeCar = { label = "CHANGE CAR", disabled = not network.canChangeCar(), activate = open("car") }
   if busy and (network.role == "queue" or network.isMatch()) then
     -- TRACK stays put once picks close, so the rows don't move under the cursor.
     local rows = { { label = "CANCEL", activate = function() network.disconnect() end } }
@@ -980,6 +1020,7 @@ local function onlineRows()
       rows[2] = pickRow()
       rows[2].disabled = not network.picksOpen()
     end
+    rows[#rows + 1] = changeCar
     rows[#rows + 1] = back
     return rows
   end
@@ -993,6 +1034,8 @@ local function onlineRows()
       rows[2] = { label = "START RACE", disabled = not startable, activate = function() network.startRace() end }
     end
     rows[#rows + 1] = { label = "CANCEL", activate = function() network.disconnect() end }
+    rows[#rows + 1] = changeCar
+    if network.canChangeRace() then rows[#rows + 1] = { label = "CHANGE TRACK", activate = open("track") } end
     rows[#rows + 1] = back
     return rows
   end
@@ -1671,6 +1714,7 @@ end
 
 -- Nothing here touches the saved settings: this race is the host's, not yours.
 function menu.startOnline()
+  menu.resultsPanel, menu.lobbyPanel = nil, nil
   local cfg = network.raceConfig()
   local entry = { name = "online", title = cfg.title, def = cfg.def }
   -- A shared track came from someone else, so a bad one can't be allowed to throw.
@@ -1820,7 +1864,30 @@ function menu.drawResults(sw, sh)
   love.graphics.rectangle("fill", 0, 0, sw, sh)
 
   local rows = {}
-  if not rm.isOnline() then
+  local panel = rm.isOnline() and menu.resultsPanel
+  if panel and (not network.canChangeCar() or (panel == "track" and not network.canChangeRace())) then
+    panel, menu.resultsPanel = nil, nil
+  end
+  local function close()
+    menu.resultsPanel = nil
+    ui.focus.results = 1
+  end
+  local function open(which)
+    return function()
+      menu.resultsPanel = which
+      ui.focus.results = 1
+    end
+  end
+  if panel and ui.nav.back then
+    ui.nav.back = nil
+    close()
+    panel = nil
+  end
+  if panel == "car" then
+    rows = carChangeRows(close)
+  elseif panel == "track" then
+    rows = trackChangeRows(close)
+  elseif not rm.isOnline() then
     rows[1] = { label = "RACE AGAIN", activate = function() rm.restart() end }
   elseif network.canRematch() then
     local voted, total = network.rematchCount()
@@ -1831,17 +1898,26 @@ function menu.drawResults(sw, sh)
         activate = function() network.voteRematch() end }
     end
   end
-  if rm.isOnline() and network.isMatch() then
-    rows[#rows + 1] = { label = "FIND ANOTHER", activate = findAnother }
+  if not panel then
+    if rm.isOnline() and network.isMatch() then
+      rows[#rows + 1] = { label = "FIND ANOTHER", activate = findAnother }
+    end
+    -- Between races: the next one goes on the new car, or the host's new track.
+    if rm.isOnline() and network.canChangeCar() and next(network.peers) then
+      rows[#rows + 1] = { label = "CHANGE CAR", activate = open("car") }
+    end
+    if rm.isOnline() and network.canChangeRace() and next(network.peers) then
+      rows[#rows + 1] = { label = "CHANGE TRACK", activate = open("track") }
+    end
+    rows[#rows + 1] = { label = rm.opts().fromEditor and "BACK TO EDITOR" or "QUIT TO MENU", activate = quitRace }
   end
-  rows[#rows + 1] = { label = rm.opts().fromEditor and "BACK TO EDITOR" or "QUIT TO MENU", activate = quitRace }
 
   local order = race.order
   local w = math.min(sw - 16 * s, 300 * s)
   -- A phone's buttons are a thumb's height. If that leaves too little room, the
   -- finishing order closes up before the buttons shrink.
   local buttonH = ui.mobile and PHONE_ROW * s or 15 * s
-  local buttons = ui.mobile and #rows * buttonH + 6 * s or 40 * s
+  local buttons = #rows * buttonH + 6 * s
   local rowH = math.min(13 * s, (sh - 8 * s - 52 * s - buttons) / #order)
   local h = 52 * s + rowH * #order + buttons
   local x, y = (sw - w) / 2, sh + ((sh - h) / 2 - sh) * ease

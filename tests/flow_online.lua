@@ -220,6 +220,15 @@ local function steps()
   step(1, function()
     if rm.resultsAge() < 0.5 then return "again" end
     shot("results")
+    -- CHANGE CAR opens on the results and Escape closes it, without leaving.
+    menu.resultsPanel = "car"
+  end)
+  step(3, function()
+    shot("results-car")
+    press("escape")
+  end)
+  step(3, function()
+    expect(menu.resultsPanel == nil and rm.isFinished(), "Escape closes CHANGE CAR on the results")
     press("return")
   end)
   step(3, function()
