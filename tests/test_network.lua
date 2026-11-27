@@ -327,6 +327,47 @@ h.describe("network", function()
     network.roomCode = ""
   end)
 
+  h.it("a room code can be typed over an old one, and JOIN takes it unentered", function()
+    local menu, ui = require("src.menu"), require("src.ui")
+    local connect = network.connect
+    local sent
+    network.connect = function(_, _, role, code) sent = { role = role, code = code } end
+    local function row(label)
+      for _, r in ipairs(menu.onlineRows()) do if r.label == label then return r end end
+    end
+    network.roomCode = "OLD123"
+    row("ROOM CODE").activate()
+    ui.textinput("frnd42")
+    h.assertEq(ui.editing.value, "frnd42", "the old code swallowed the new one")
+    -- No Enter: straight to JOIN.
+    h.assertTrue(not row("JOIN A ROOM").disabled)
+    row("JOIN A ROOM").activate()
+    h.assertEq(sent.code, "FRND42")
+    h.assertEq(ui.editing, nil)
+    -- Typed into an empty field, JOIN is open before Enter too.
+    network.roomCode = ""
+    row("ROOM CODE").activate()
+    h.assertTrue(row("JOIN A ROOM").disabled, "nothing typed yet")
+    ui.textinput("ABC")
+    h.assertTrue(not row("JOIN A ROOM").disabled)
+    ui.cancelEditing()
+    h.assertEq(network.roomCode, "", "Escape keeps what was there")
+    network.connect = connect
+  end)
+
+  h.it("leaving your own room or a quick match empties the code field", function()
+    network.role, network.roomCode = "host", "MINE23"
+    network.disconnect()
+    h.assertEq(network.roomCode, "")
+    network.role, network.roomCode = "queue", "ABCDEFGH"
+    network.disconnect()
+    h.assertEq(network.roomCode, "", "a quick match's code lets nobody in")
+    network.role, network.roomCode = "join", "FRIEND"
+    network.disconnect()
+    h.assertEq(network.roomCode, "FRIEND", "a joiner can try again")
+    network.roomCode = ""
+  end)
+
   h.it("only the host sets the race, and everyone picks a car", function()
     local menu = require("src.menu")
     local function labels(rows)

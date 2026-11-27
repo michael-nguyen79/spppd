@@ -594,8 +594,16 @@ function network.findAnother()
   network.queue(address[1], address[2], me, mode)
 end
 
+-- A joiner keeps the code they typed, to try again. A host's own code or a quick
+-- match's is no use once out: a friend can't get in with either.
+local function forgetCode()
+  if network.role == "host" or network.role == "queue" then network.roomCode = "" end
+  network.role = nil
+end
+
 function network.disconnect()
   closeSocket()
+  forgetCode()
   reset()
   network.status = "idle"
   network.message = ""

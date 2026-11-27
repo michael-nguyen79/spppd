@@ -926,6 +926,10 @@ menu.setupText = setupText
 -- set, on the next screen, or the server's in a quick match, so a joiner never
 -- sees choices that wouldn't count. Once connecting, there's nothing left to
 -- choose and the status gets the room.
+local function typingCode()
+  return ui.editing and ui.editing.field == "room" and ui.editing.value ~= ""
+end
+
 local function onlineRows()
   local back = { label = "BACK", activate = function()
     network.disconnect()
@@ -936,7 +940,11 @@ local function onlineRows()
       if ui.editing and ui.editing.field == "room" then return ui.editing.value .. "_" end
       return network.roomCode ~= "" and network.roomCode or "ENTER CODE"
     end, activate = function()
-      ui.startEditing(network.roomCode, function(v) network.roomCode = v:upper() end, "^%w$", 6)
+      -- A second press takes what's typed, as Enter would.
+      if ui.editing and ui.editing.field == "room" then return ui.commitEditing() end
+      -- Always from empty: the field is full at six letters, so an old code left
+      -- in it would swallow every letter of the new one.
+      ui.startEditing("", function(v) if v ~= "" then network.roomCode = v:upper() end end, "^%w$", 6)
       ui.editing.field = "room"
     end }
   if busy and (network.role == "queue" or network.isMatch()) then
@@ -970,7 +978,11 @@ local function onlineRows()
     { label = "QUICK MATCH", activate = function() menu.quickMatch() end },
     { label = "HOST A ROOM", activate = function() menu.go("host") end },
     room,
-    { label = "JOIN A ROOM", disabled = network.roomCode == "", activate = function() menu.connect("join") end },
+    -- A code typed but not entered counts: tapping JOIN takes it.
+    { label = "JOIN A ROOM", disabled = network.roomCode == "" and not typingCode(), activate = function()
+        if typingCode() then ui.commitEditing() end
+        menu.connect("join")
+      end },
   }
   local privacy = { label = "PRIVACY & TERMS", activate = function() love.system.openURL(config.PRIVACY_URL) end }
   -- A phone's list pages, so the ways in come first and the server, which is
