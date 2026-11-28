@@ -65,7 +65,8 @@ local ASSIST_HINTS = {
 local QUALITY = { "high", "low" }
 local VOLUMES = { 0, 0.2, 0.4, 0.6, 0.8, 1 }
 local VOLUME_NAMES = { [0] = "OFF", [0.2] = "20%", [0.4] = "40%", [0.6] = "60%", [0.8] = "80%", [1] = "100%" }
-local MUSIC_HINT = "Drop MP3, OGG, FLAC, WAV here, or press to open the folder."
+local MUSIC_HINT = "Drop MP3, OGG, " .. (require("src.opus").available and "OPUS, " or "")
+  .. "FLAC, WAV here, or press to open the folder."
 
 -- What a player should know before going online. ARCHITECTURE.md explains why.
 menu.ONLINE_NOTES = {

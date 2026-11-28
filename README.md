@@ -74,7 +74,8 @@ phone, BUTTON LIST shows the touch controls.
 - **Pace notes** at the top of the screen show the next corner, how tight it is (1 is a
   hairpin, 4 a fast kink) and when to brake.
 - **Radio**: freestyle plays MP3, OGG, FLAC or WAV files. Drop them on the game window,
-  or use MUSIC FOLDER in freestyle setup. Not on phones.
+  or use MUSIC FOLDER in freestyle setup. Not on phones. Opus files play too where
+  libopusfile is installed, which most Linux desktops have.
 
 ## Cars
 
