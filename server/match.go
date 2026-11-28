@@ -29,7 +29,7 @@ const (
 	// Track picks close this long before the room stops filling, so every game
 	// has the same track when the leader's starts it.
 	pickClose = 3 * time.Second
-	votedOut      = "The other drivers voted you out"
+	votedOut  = "The other drivers voted you out"
 )
 
 // MatchRace is the race the relay picked for a room it made.
@@ -159,6 +159,59 @@ func (r *Relay) pick(client *Client, parts []string) {
 	}
 	r.settleTrack(room)
 	r.announce(room)
+}
+
+// ready is a driver saying they want to start now ("1") or not ("0"). Once
+// everyone in the room does, the race starts as soon as picks have closed.
+// Callers hold the lock.
+func (r *Relay) ready(client *Client, parts []string) {
+	room := client.Room
+	if room.Kind == "" || len(parts) < 3 || !r.picksOpen(room) {
+		return
+	}
+	want := parts[2] == "1"
+	if room.Ready[client.Slot] != want {
+		if room.Ready == nil {
+			room.Ready = make(map[int]bool)
+		}
+		if want {
+			room.Ready[client.Slot] = true
+		} else {
+			delete(room.Ready, client.Slot)
+		}
+		r.startIfReady(room)
+	}
+	r.announce(room) // also when nothing changed: the answer may have been lost
+}
+
+// startIfReady brings the start forward to when picks close, if two or more
+// are in the room and all of them want to start.
+func (r *Relay) startIfReady(room *Room) {
+	if room.Kind == "" || room.Locked || !r.picksOpen(room) {
+		return
+	}
+	members := room.members()
+	if len(members) < 2 {
+		return
+	}
+	for _, member := range members {
+		if !room.Ready[member.Slot] {
+			return
+		}
+	}
+	room.FillBy = r.now().Add(pickClose)
+	r.event("[QUICK] room %q starts early: everyone is ready", room.Code)
+}
+
+// readyField is the seats that want to start now, in seat order.
+func (room *Room) readyField() string {
+	seats := make([]string, 0, len(room.Ready))
+	for seat := range maxRoomPlayers + 1 {
+		if room.Ready[seat] {
+			seats = append(seats, strconv.Itoa(seat))
+		}
+	}
+	return strings.Join(seats, ",")
 }
 
 // settleTrack races the most-picked track. A tie keeps the track if it's one of
@@ -328,7 +381,7 @@ func (r *Relay) queue(mode string, features int, proto string, addr *net.UDPAddr
 // matchEvent is what a driver in a relay-made room hears after each room event:
 // the race, the seconds until it stops filling (-1 while alone), how many are on
 // the relay, the votes against each seat, each seat's track pick, and whether
-// picks are still open.
+// picks are still open, and the seats ready to start now.
 func (r *Relay) matchEvent(room *Room) string {
 	startIn := -1
 	if !room.FillBy.IsZero() {
@@ -351,8 +404,9 @@ func (r *Relay) matchEvent(room *Room) string {
 	if r.picksOpen(room) {
 		open = 1
 	}
-	return fmt.Sprintf("event|match|%s|%s|%d|%s|%d|%d|%s|%s|%d", room.Kind, room.Race.Track, room.Race.Laps,
-		room.Race.Time, startIn, len(r.clients), strings.Join(votes, ","), room.picksField(), open)
+	// READY, the seats that want to start now, came after.
+	return fmt.Sprintf("event|match|%s|%s|%d|%s|%d|%d|%s|%s|%d|%s", room.Kind, room.Race.Track, room.Race.Laps,
+		room.Race.Time, startIn, len(r.clients), strings.Join(votes, ","), room.picksField(), open, room.readyField())
 }
 
 // dropVotes forgets the votes by and against a seat that has gone.

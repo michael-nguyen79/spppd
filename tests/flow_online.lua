@@ -6,6 +6,7 @@ local menu = require("src.menu")
 local settings = require("src.settings")
 local ui = require("src.ui")
 local network = require("src.network_manager")
+local garage = require("src.entities.garage")
 local flow = require("tests.flow")
 local press, expect = flow.press, flow.expect
 
@@ -152,6 +153,19 @@ local function steps()
     expect(rm.race().laps == 2, "for the host's laps")
     expect(rm.race().phase == "countdown", "on the lights")
     parkBots()
+    -- A bot changes car as the race is built, so its hello lands after.
+    local bot = bots[1].client
+    bot.me = { car = garage[6].id, paint = 1, handling = "arcade", gearbox = "auto" }
+  end)
+  step(1, function()
+    local slot = bots[1].client.slot
+    for _, car in ipairs(rm.race().cars) do
+      if car.slot == slot and car ~= rm.race().player then
+        local onGrid = rm.race().phase == "countdown"
+        if car.spec ~= garage[6] and onGrid then return "again" end
+        expect(car.spec == garage[6] and onGrid, "a car changed late arrives on the grid, before the lights go out")
+      end
+    end
   end)
   step(1, function()
     if not network.startIn() then return "again" end
@@ -220,6 +234,15 @@ local function steps()
   step(1, function()
     if rm.resultsAge() < 0.5 then return "again" end
     shot("results")
+    -- CHANGE CAR opens on the results and Escape closes it, without leaving.
+    menu.resultsPanel = "car"
+  end)
+  step(3, function()
+    shot("results-car")
+    press("escape")
+  end)
+  step(3, function()
+    expect(menu.resultsPanel == nil and rm.isFinished(), "Escape closes CHANGE CAR on the results")
     press("return")
   end)
   step(3, function()
@@ -310,7 +333,24 @@ local function steps()
     if network.status ~= "lobby" or not network.match then return "again" end
     expect(#network.roomCode == 8, "QUICK MATCH finds a room the server made")
     expect(network.statusText():find("Looking for drivers"), "and says it's looking")
-    expect(menu.onlineRows()[1].label == "CANCEL", "with nothing to choose but CANCEL")
+    expect(menu.onlineRows()[1].label == "CANCEL", "with CANCEL first")
+    menu.lobbyPanel = "car"
+  end)
+  step(20, function()
+    expect(network.statusText():find("Looking for drivers"), "CHANGE CAR keeps looking")
+    shot("quick-car")
+  end)
+  step(1, function()
+    menu.lobbyPanel = nil
+    network.pickTrack("touge")
+    ui.focus.online = 2
+  end)
+  step(20, function()
+    expect(menu.onlineRows()[2].label == "TRACK", "TRACK shows the track picked")
+    shot("quick-track")
+  end)
+  step(1, function()
+    network.pickTrack(nil)
     addQueuer("samurai")
     addQueuer("cyber")
   end)

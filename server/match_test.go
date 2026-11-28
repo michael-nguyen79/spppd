@@ -523,7 +523,42 @@ func TestDriversPickTheQuickMatchTrack(t *testing.T) {
 	if room := roomOf(relay, one); room.Race.Track != other || relay.picksOpen(room) {
 		t.Fatalf("picks close before the start: %+v", room.Race)
 	}
-	if got := relay.matchEvent(roomOf(relay, one)); !strings.HasSuffix(got, "|0") {
+	if got := relay.matchEvent(roomOf(relay, one)); !strings.HasSuffix(got, "|0|") {
 		t.Fatalf("and the match says so: %v", got)
+	}
+}
+
+func TestEveryoneReadyStartsTheQuickMatch(t *testing.T) {
+	relay, sent, now := setup()
+	one, two, three := driverAt(1), driverAt(2), driverAt(3)
+	ready := func(from *net.UDPAddr, want string) { relay.Handle([]byte("event|ready|"+want+"|"), from) }
+	queueIn(t, relay, sent, one)
+	ready(one, "1")
+	if got := lastMatch(sent, one); got[6] != "-1" || got[11] != "1" {
+		t.Fatalf("a driver alone can be ready, and still waits: %v", got)
+	}
+	queueIn(t, relay, sent, two)
+	queueIn(t, relay, sent, three)
+	full := roomOf(relay, one).FillBy
+	ready(two, "1")
+	if got := lastMatch(sent, one); got[11] != "1,2" || !roomOf(relay, one).FillBy.Equal(full) {
+		t.Fatalf("two of three ready changes nothing: %v", got)
+	}
+	ready(two, "0")
+	if got := lastMatch(sent, one); got[11] != "1" {
+		t.Fatalf("a driver can take it back: %v", got)
+	}
+	ready(two, "1")
+	relay.Handle([]byte("event|leave|"), three)
+	room := roomOf(relay, one)
+	if !room.FillBy.Equal(now.Add(pickClose)) || relay.picksOpen(room) {
+		t.Fatalf("once everyone left is ready, the start comes forward and picks close: %v", room.FillBy.Sub(*now))
+	}
+	if got := lastMatch(sent, one); got[6] != "3" {
+		t.Fatalf("and the drivers hear it: %v", got)
+	}
+	ready(one, "0")
+	if !roomOf(relay, one).Ready[1] {
+		t.Fatal("too late to take it back once picks close")
 	}
 }

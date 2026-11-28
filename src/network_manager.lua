@@ -173,8 +173,8 @@ local HANDLINGS = { arcade = true, sport = true, sim = true }
 local GEARBOXES = { auto = true, manual = true }
 
 function network.packHello(h)
-  return string.format("hello|%s|%d|%d|%d|%d|%d|%s|%s", h.car, h.paint, h.have and 1 or 0, h.ready or 0, h.vote or 0,
-    h.features or 0, h.handling or "", h.gearbox or "")
+  return string.format("hello|%s|%d|%d|%d|%d|%d|%s|%s|%s", h.car, h.paint, h.have and 1 or 0, h.ready or 0, h.vote or 0,
+    h.features or 0, h.handling or "", h.gearbox or "", h.race or "")
 end
 
 function network.unpackHello(str)
@@ -185,7 +185,14 @@ function network.unpackHello(str)
   local parts = split(str)
   return { car = car, paint = tonumber(paint), have = have == "1", ready = tonumber(ready), vote = tonumber(vote),
     features = tonumber(features),
-    handling = HANDLINGS[parts[8]] and parts[8] or nil, gearbox = GEARBOXES[parts[9]] and parts[9] or nil }
+    handling = HANDLINGS[parts[8]] and parts[8] or nil, gearbox = GEARBOXES[parts[9]] and parts[9] or nil,
+    race = parts[10] and parts[10]:match("^%x+:%d+:%a+$") or nil }
+end
+
+-- Which race a hello's rematch vote is for: the track, laps and time of day. A
+-- game from before saying so sends none, and its vote counts as it always did.
+local function raceKey(setup)
+  return setup and string.format("%s:%d:%s", setup.hash, setup.laps, setup.time) or nil
 end
 
 -- The relay's race in a room it made: event|match|KIND|TRACK|LAPS|TIME|STARTIN|
@@ -203,10 +210,13 @@ function network.unpackMatch(rest)
   for seat, count in f[7]:gmatch("(%d+):(%d+)") do votes[tonumber(seat)] = tonumber(count) end
   local picks = {}
   for seat, id in (f[8] or ""):gmatch("(%d+):([%w_]+)") do picks[tonumber(seat)] = id end
+  local ready = {}
+  for seat in (f[10] or ""):gmatch("%d+") do ready[tonumber(seat)] = true end
   return {
     kind = kind, track = track, laps = math.max(config.LAPS_MIN, math.min(config.LAPS_MAX, math.floor(laps))),
     time = time, startIn = startIn, online = math.max(0, math.floor(online)), votes = votes,
     picks = picks, canPick = f[9] ~= nil, open = f[9] == "1",
+    ready = ready, canReady = f[10] ~= nil,
   }
 end
 
@@ -241,6 +251,7 @@ local function myHello()
     car = me.car, paint = me.paint, have = network.def ~= nil,
     ready = network.loaded and network.clockReady() and network.round or 0,
     vote = network.vote, features = network.FEATURES, handling = me.handling, gearbox = me.gearbox,
+    race = raceKey(network.setup),
   }
 end
 
@@ -444,6 +455,30 @@ function network.pickCounts()
   return counts
 end
 
+-- START NOW in a quick match: once everyone in the room wants to, the relay
+-- starts as soon as picks close, without waiting out the fill.
+function network.canReady()
+  return network.picksOpen() and network.match.canReady
+end
+
+function network.setReady(want)
+  network.myReady = want
+  if network.canReady() then send("event|ready|" .. (want and "1" or "0") .. "|") end
+end
+
+-- How many in the room want to start now, and how many are in it.
+function network.readyCount()
+  local ready, total = 0, 1
+  for _ in pairs(network.peers) do total = total + 1 end
+  for _ in pairs(network.match and network.match.ready or {}) do ready = ready + 1 end
+  return ready, total
+end
+
+local function readyPending()
+  local match = network.match
+  return match and network.slot and network.canReady() and (match.ready[network.slot] or false) ~= (network.myReady or false)
+end
+
 -- Until the relay says it has this game's pick, it's asked again.
 local function pickPending()
   local match = network.match
@@ -503,7 +538,9 @@ function network.rematchCount()
   local voted, total = 0, 0
   for _, peer in pairs(network.peers) do
     total = total + 1
-    if peer.vote and peer.vote > network.round then voted = voted + 1 end
+    -- A vote for the race before the host changed it doesn't count.
+    local current = not peer.race or peer.race == raceKey(network.setup)
+    if peer.vote and peer.vote > network.round and current then voted = voted + 1 end
   end
   return voted, total
 end
@@ -565,6 +602,7 @@ local function reset()
   network.votedOut = {}
   network.names = {}
   network.locked = false
+  network.myReady = false
 end
 
 function network.fail(message)
@@ -574,22 +612,59 @@ function network.fail(message)
   network.message = message
 end
 
+-- A host's race as the setup the others get, or nil for a track too big to share.
+local function raceSetup(race)
+  local text, hash = catalog.fingerprint(race.def)
+  if #text > wire.MAX_BYTES or not wire.decode(text) then return nil end
+  return {
+    hash = hash, chunks = math.ceil(#text / CHUNK_BYTES), laps = race.laps,
+    time = race.time, title = wire.cleanTitle(race.title), needs = race.needs or 0,
+  }
+end
+
+-- Whether this driver can change car now: in the room before the start, or
+-- between races. Hellos carry the car with the rematch vote, so a change drops
+-- the vote, and the next race can't start on the car the others last heard of.
+function network.canChangeCar()
+  return network.status == "lobby" or (network.status == "racing" and network.round > 0)
+end
+
+function network.setMe(me)
+  if not network.canChangeCar() then return false end
+  network.me = me
+  network.vote = 0
+  return true
+end
+
+-- The host of a room they made can change its race in the room, or between
+-- races for the rematch. A quick match's race is the relay's.
+function network.canChangeRace()
+  return network.isLeader() and not network.match and network.role == "host"
+    and (network.status == "lobby" or (network.status == "racing" and network.round > 0))
+end
+
+-- Asks for the rematch again from everyone: they agreed to another track.
+function network.changeRace(race)
+  if not network.canChangeRace() then return false end
+  local setup = raceSetup(race)
+  if not setup then return false, "That track is too big to share" end
+  network.def, network.setup = race.def, setup
+  network.vote = 0
+  return true
+end
+
 -- `me` is { car, paint, handling, gearbox }. A host also passes `race`: { def,
 -- title, laps, time }. A quick match connects with the role "queue" and a `mode`.
 function network.connect(host, port, role, code, me, race, mode)
   network.disconnect()
   network.mode = mode
   if race then
-    local text, hash = catalog.fingerprint(race.def)
-    if #text > wire.MAX_BYTES or not wire.decode(text) then
+    local setup = raceSetup(race)
+    if not setup then
       network.fail("That track is too big to share")
       return
     end
-    network.def = race.def
-    network.setup = {
-      hash = hash, chunks = math.ceil(#text / CHUNK_BYTES), laps = race.laps,
-      time = race.time, title = wire.cleanTitle(race.title), needs = race.needs or 0,
-    }
+    network.def, network.setup = race.def, setup
   end
 
   if not socket then
@@ -807,6 +882,12 @@ local function adoptSetup(setup)
     return false
   end
   local current = network.setup
+  if current and (current.hash ~= setup.hash or current.laps ~= setup.laps or current.time ~= setup.time)
+    and network.round > 0 then
+    -- The host changed the race after this driver asked for the rematch.
+    network.vote = 0
+    notice("race")
+  end
   if not current or current.hash ~= setup.hash then
     local entry = catalog.findByHash(setup.hash)
     network.def = entry and entry.def or nil
@@ -895,6 +976,7 @@ local function handlePeer(from, data)
     if hello then
       peer.car, peer.paint, peer.have = hello.car, hello.paint, hello.have
       peer.ready, peer.vote, peer.features = hello.ready, hello.vote, hello.features
+      peer.race = hello.race
       peer.handling, peer.gearbox = hello.handling, hello.gearbox
     end
   elseif kind == "setup" then
@@ -985,6 +1067,7 @@ local function tick()
   end
   send(network.packHello(myHello()))
   if pickPending() then send("event|pick|" .. (network.myPick or "any") .. "|") end
+  if readyPending() then send("event|ready|" .. (network.myReady and "1" or "0") .. "|") end
   local kicking = network.kicking
   if kicking then
     if now() - kicking.since > KICK_LIMIT then

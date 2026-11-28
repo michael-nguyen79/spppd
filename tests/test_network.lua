@@ -193,6 +193,9 @@ h.describe("network", function()
     h.assertTrue(old and old.handling == nil and old.gearbox == nil, "3.0")
     local odd = network.unpackHello("hello|rocket|1|1|0|0|1|turbo|paddles")
     h.assertTrue(odd and odd.handling == nil and odd.gearbox == nil, "only the setups there are")
+    local voting = network.unpackHello(network.packHello({ car = "rocket", paint = 1, vote = 2, race = "ab12:3:dusk" }))
+    h.assertEq(voting.race, "ab12:3:dusk", "which race a vote is for")
+    h.assertEq(network.unpackHello("hello|rocket|1|1|0|2|1|sim|auto").race, nil, "4.0 doesn't say")
   end)
 
   h.it("match carries the relay's race, the countdown and the votes", function()
@@ -216,6 +219,9 @@ h.describe("network", function()
     h.assertEq(picked.picks[1], "boat")
     h.assertEq(picked.picks[3], "touge")
     h.assertTrue(not network.unpackMatch("quick|boat|5|dusk|15|12||1:boat|0").open, "closed")
+    h.assertTrue(not picked.canReady, "a relay from before START NOW offers none")
+    local ready = network.unpackMatch("quick|boat|5|dusk|15|12||1:boat|1|1,3")
+    h.assertTrue(ready.canReady and ready.ready[1] and ready.ready[3] and not ready.ready[2])
     h.assertEq(network.unpackMatch("quick|../x|2|dusk|15|1|"), nil, "or a track that isn't a name")
   end)
 
@@ -377,6 +383,33 @@ h.describe("network", function()
     network.roomCode = ""
   end)
 
+  h.it("a room has CHANGE CAR, and the host CHANGE TRACK, without leaving it", function()
+    local menu, settings = require("src.menu"), require("src.settings")
+    local saved = { network.status, network.role, network.slot, network.leader, network.me, network.peers,
+      settings.car, network.vote }
+    network.status, network.role, network.slot, network.leader = "lobby", "host", 1, 1
+    network.me, network.peers = { car = "rocket", paint = 1 }, {}
+    local function labels()
+      local out = {}
+      for _, row in ipairs(menu.onlineRows()) do out[row.label] = row end
+      return out
+    end
+    local rows = labels()
+    h.assertTrue(rows["CHANGE CAR"] and rows["CHANGE TRACK"], "the host has both")
+    rows["CHANGE CAR"].activate()
+    rows = labels()
+    h.assertTrue(rows.CAR and rows.PAINT and rows.HANDLING and rows.GEARBOX and rows.DONE)
+    rows.CAR.right()
+    h.assertEq(network.me.car, garage[settings.car].id, "the change goes to the others")
+    rows.DONE.activate()
+    h.assertTrue(labels()["CHANGE CAR"], "and DONE goes back")
+    network.role, network.leader = "join", 2
+    rows = labels()
+    h.assertTrue(rows["CHANGE CAR"] and not rows["CHANGE TRACK"], "a joiner only changes car")
+    network.status, network.role, network.slot, network.leader, network.me, network.peers, settings.car,
+      network.vote = saved[1], saved[2], saved[3], saved[4], saved[5], saved[6], saved[7], saved[8]
+  end)
+
   h.it("only the host sets the race, and everyone picks a car", function()
     local menu = require("src.menu")
     local function labels(rows)
@@ -418,7 +451,7 @@ h.describe("network", function()
     network.match = network.unpackMatch("quick|oasis|2|dusk|-1|3|")
     local labels = {}
     for i, row in ipairs(menu.onlineRows()) do labels[i] = row.label end
-    h.assertEq(table.concat(labels, ","), "CANCEL,BACK", "an older relay")
+    h.assertEq(table.concat(labels, ","), "CANCEL,CHANGE CAR,BACK", "an older relay")
     network.match = network.unpackMatch("quick|oasis|2|dusk|-1|3||1:boat|1")
     local rows = menu.onlineRows()
     h.assertEq(rows[2].label, "TRACK")
@@ -427,6 +460,19 @@ h.describe("network", function()
     network.match = network.unpackMatch("quick|oasis|2|dusk|-1|3||1:boat|0")
     rows = menu.onlineRows()
     h.assertTrue(rows[2].label == "TRACK" and rows[2].disabled, "greyed, not gone, once picks close")
+    -- START NOW, with one other driver waiting who already wants to.
+    local peers, slot = network.peers, network.slot
+    network.peers, network.slot = { [2] = {} }, 1
+    network.match = network.unpackMatch("quick|oasis|2|dusk|10|3||1:boat|1|2")
+    rows = menu.onlineRows()
+    h.assertEq(rows[3].label, "START NOW")
+    h.assertEq(rows[3].value(), "NO 1/2")
+    rows[3].activate()
+    h.assertTrue(network.myReady, "pressing it says so")
+    network.match = network.unpackMatch("quick|oasis|2|dusk|3|3||1:boat|0|1,2")
+    rows = menu.onlineRows()
+    h.assertTrue(rows[3].disabled and rows[3].value() == "YES 2/2", "and it closes with the picks")
+    network.peers, network.slot, network.myReady = peers, slot, false
     network.status, network.role, network.match, network.myPick = saved[1], saved[2], saved[3], saved[4]
   end)
 
@@ -793,6 +839,41 @@ h.describe("network", function()
     socket.sleep(0.05)
     pump(c, 0.2, function() return false end)
     h.assertEq(c[2].peers[1].state, nil, "a stale round is ignored")
+    for _, client in ipairs(c) do client.disconnect() end
+  end)
+
+  h.it("between races a driver changes car and the host changes track, and old votes don't count", function()
+    local host, port = relayAddress()
+    if not host then return end
+    local c = fillRoom(host, port, 2)
+    c[1].startRace()
+    local loaded = loadWhenReady(c)
+    h.assertTrue(pump(c, 5, function() return c[1].startIn() and c[2].startIn() end, loaded), "first race")
+
+    c[2].voteRematch()
+    h.assertTrue(c[2].setMe({ car = "cyber", paint = 5 }), "a driver can change car between races")
+    h.assertTrue(not c[2].hasVoted(), "which takes their vote back")
+    h.assertTrue(pump(c, 2, function() return c[1].peers[2].car == "cyber" end, loaded), "the host hears the car")
+
+    c[2].voteRematch()
+    h.assertTrue(pump(c, 2, function() return select(1, c[1].rematchCount()) == 1 end, loaded), "vote heard")
+    local other = catalog.builtin()[4]
+    h.assertTrue(c[1].changeRace({ def = other.def, title = other.title, laps = 2, time = "day" }))
+    h.assertEq(select(1, c[1].rematchCount()), 0, "a vote for the old track doesn't count")
+    h.assertTrue(pump(c, 3, function() return c[2].setup.title == other.title and not c[2].hasVoted() end, loaded),
+      "the joiner gets the new track, and asks again")
+    local told = false
+    for _, n in ipairs(c[2].takeNotices()) do told = told or n.kind == "race" end
+    h.assertTrue(told, "and is told")
+    h.assertTrue(not c[2].changeRace({ def = other.def, title = "X", laps = 1, time = "day" }), "only the host")
+
+    c[1].voteRematch()
+    c[2].voteRematch()
+    h.assertTrue(pump(c, 5, function()
+      return c[2].round == 2 and c[1].startIn() and c[2].startIn()
+    end, loaded), "the rematch runs on the new track")
+    h.assertEq(c[2].raceConfig().title, other.title)
+    h.assertEq(c[1].raceConfig().peers[1].car, "cyber", "and the new car")
     for _, client in ipairs(c) do client.disconnect() end
   end)
 
