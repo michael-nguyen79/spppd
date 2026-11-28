@@ -10,6 +10,7 @@ return base.define({
   weightFront = 0.55,
   cgHeight = 0.54,
   grip = 1.29,
+  driftHold = 2.1,
   looseGrip = 1.2,
   looseDrag = 0.65,
   cylinders = 4,

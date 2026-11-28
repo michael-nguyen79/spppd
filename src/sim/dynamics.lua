@@ -43,6 +43,20 @@ local DRIFT_ENTRY = 15           -- how fast the handbrake takes the car into a 
 local DRIFT_REAR_CUT = 0.55      -- share of rear grip a full drift takes away
 local DRIFT_LOCK = 0.55          -- share of the extra steering lock a drift opens up
 local DRIFT_KEYS = 1.5           -- key and arrow steering winds on this much faster in a drift
+-- Let go of the handbrake mid-slide and the gas keeps the drift going, as on a
+-- real car: the stick at rest or countersteering holds it, and the gas sets the
+-- angle. It lasts about the car's `driftHold` seconds and then eases out rather
+-- than snapping straight. Lifting, steering into the corner or boosting ends it
+-- sooner, also eased.
+local HOLD_ARM_BETA = math.rad(15) -- the slide the handbrake must have made
+local HOLD_END_BETA = math.rad(8)  -- a slide this small is over
+local HOLD_THROTTLE = 0.5
+local HOLD_END = 1.5               -- how fast a hold lets go once it's ended (per s)
+-- Caught with countersteer, it lets go slower and damps the tail harder, or the
+-- car's rotation carries it out the other side.
+local HOLD_CATCH, HOLD_CATCH_DAMP = 0.7, 1.6
+local HOLD_STEER = 0.15            -- steering past this counts as into or out of the slide
+local HOLD_FADE = 2.5              -- a hold is at full strength until it's down to 1/2.5
 local REV_RISE, REV_FALL = 3, 1.5  -- how quickly a free engine gains and sheds rpm (per s)
 -- Share of redline where the limiter cuts in and lets go, and the share above
 -- which it's in charge. Far above the launch window, so that stays easy to hold.
@@ -101,13 +115,14 @@ dynamics.SURFACES = {
 --   turn      pulls yaw towards what the steering asks for (per second)
 --   carry     share of cornering scrub given back as speed
 --   drift     handbrake starts a held drift instead of locking the rear
+--   hold      how firmly the gas keeps a handbrake slide going once it's let go
 --   offroad   how much of the grass and gravel penalty is forgiven
 --   brake     multiplies brake force
 --   shift     multiplies gearshift time
 --   tow       extra pull from a full slipstream under power (m/s^2)
 local NEUTRAL = {
   grip = 1, tyreC = TYRE_C, transfer = 1, keyRate = 1, turn = 0, carry = 0,
-  drift = 0, offroad = 0, brake = 1, shift = 1, tow = 0,
+  drift = 0, hold = 0, offroad = 0, brake = 1, shift = 1, tow = 0,
 }
 
 local function tier(values)
@@ -124,7 +139,7 @@ dynamics.DEFAULT_ASSIST = "arcade"
 local ARCADE = {
   tc = 1.0, abs = 1.0, esc = 0.7, steer = 1.0, caster = 0.85,
   grip = 1.3, tyreC = 1.15, transfer = 0.6, keyRate = 1.9, turn = 7, carry = 0.75,
-  drift = 1, offroad = 0.6, brake = 1.25, shift = 0.5, tow = 0.9,
+  drift = 1, hold = 1, offroad = 0.6, brake = 1.25, shift = 0.5, tow = 0.9,
 }
 
 -- EASY is ARCADE with half as much grip again, on every car. The AI drives ARCADE
@@ -138,7 +153,7 @@ dynamics.ASSISTS = {
   easy = tier(EASY),
   arcade = tier(ARCADE),
   full  = tier({ tc = 1.0, abs = 1.0, esc = 1.0, steer = 1.0, caster = 0.85 }),
-  sport = tier({ tc = 0.8, abs = 1.0, esc = 0.5, steer = 0.9, caster = 0.75, offroad = 0.14 }),
+  sport = tier({ tc = 0.8, abs = 1.0, esc = 0.5, steer = 0.9, caster = 0.75, offroad = 0.14, hold = 0.75 }),
   sim   = tier({ tc = 0.0, abs = 0.0, esc = 0.0, steer = 0.0, caster = 0.35 }),
 }
 
@@ -206,6 +221,8 @@ function dynamics.new(spec, assist)
     absActive = 0,
     escActive = 0,
     drift = 0,      -- 0..1 how far into a handbrake drift the car is
+    hold = 0,       -- 0..1 how much of a let-go drift the gas is still holding
+    holdArmed = false,  -- the handbrake has made a slide worth holding
     burnout = 0,    -- 0..1 throttle spinning the tyres with the brake held
     slipstream = 0, -- 0..1 how far into another car's wake, set by the race
 
@@ -315,7 +332,57 @@ local function updateDrift(c, input, vx, dt)
     rate = 2.5
   end
   local delta = max(-rate * dt, min(rate * dt, target - c.drift))
-  c.drift = c.drift + delta
+  -- A held drift keeps its loose tail until the hold lets go.
+  c.drift = max(c.drift + delta, min(c.drift, c.hold))
+end
+
+-- Steering against the slide.
+local function countersteering(c)
+  return c.beta * c.steerInput > 0 and abs(c.steerInput) > HOLD_STEER
+end
+
+-- Whether the driver is still holding a let-go drift: on the gas, not steering
+-- into the corner. Boost is the way out of a slide, so lighting it lets go.
+local function holdingDrift(c, input, vx)
+  if c.boostState == "active" then return false end
+  if input.throttle < HOLD_THROTTLE or vx < DRIFT_MIN_SPEED or abs(c.beta) < HOLD_END_BETA then
+    return false
+  end
+  local steer = c.steerInput
+  return not (c.beta * steer < 0 and abs(steer) > HOLD_STEER)
+end
+
+local function updateHold(c, input, vx, dt)
+  local strength = c.assist.hold
+  if strength == 0 then return end
+  if input.handbrake then
+    c.hold = 0
+    c.holdArmed = vx > DRIFT_MIN_SPEED and abs(c.beta) > HOLD_ARM_BETA
+    return
+  end
+  if c.holdArmed then c.hold, c.holdArmed = 1, false end
+  if c.hold == 0 then return end
+  local rate = countersteering(c) and HOLD_CATCH or HOLD_END
+  if holdingDrift(c, input, vx) then rate = 1 / ((c.spec.driftHold or 2) * strength) end
+  c.hold = max(0, c.hold - rate * dt)
+end
+
+-- 0..1 how much a let-go drift is still being held. Stability control lets it
+-- run as wide as a handbrake drift; the tier's `hold` sets how hard the spring
+-- holds it there.
+local function holdShare(c)
+  if c.hold == 0 or c.assist.hold == 0 then return 0 end
+  return min(1, c.hold * HOLD_FADE)
+end
+
+-- The slip angle a let-go drift is sprung towards, on the side it's sliding,
+-- and whether the driver is still holding it.
+local function holdAngle(c, input)
+  if not holdingDrift(c, input, 1e9) then return 0, false end
+  -- The gas sets the angle; countersteer trims it.
+  local side = c.beta > 0 and 1 or -1
+  local steer = abs(c.steerInput)
+  return side * DRIFT_HOLD_BETA * (0.5 + 0.5 * input.throttle) * (1 - 0.5 * steer), true
 end
 
 local function updateSteering(c, input, vx, vy, r, dt)
@@ -324,6 +391,7 @@ local function updateSteering(c, input, vx, vy, r, dt)
   local speed = sqrt(vx * vx + vy * vy)
   local lock = spec.steerLock
   local drift = c.drift * assist.drift
+  local loose = max(drift, holdShare(c))
   local maxAngle = dynamics.steerLimit(c, speed)
   maxAngle = maxAngle + (lock - maxAngle) * drift * DRIFT_LOCK
   local steerInput = input.steer
@@ -339,7 +407,7 @@ local function updateSteering(c, input, vx, vy, r, dt)
   if speed > 2 then
     travel = atan2(vy + r * c.a, max(abs(vx), 2)) * (vx >= 0 and 1 or -1)
   end
-  local target = steerInput * maxAngle + travel * assist.caster * (1 - drift * 0.6)
+  local target = steerInput * maxAngle + travel * assist.caster * (1 - loose * 0.6)
   target = max(-lock, min(lock, target))
 
   local rate = spec.steerSpeed / (1 + speed * 0.018)
@@ -531,6 +599,7 @@ function dynamics.step(c, input, vx, vy, r, dt)
   updateBoost(c, input, speed, dt)
   updateDrift(c, input, vx, dt)
   updateSteering(c, input, vx, vy, r, dt)
+  updateHold(c, input, vx, dt)
 
   local pedal, brakeInput = resolvePedals(c, input, vx, dt)
   c.rev = input.rev
@@ -556,6 +625,8 @@ function dynamics.step(c, input, vx, vy, r, dt)
   local escMoment = 0
   c.escActive = 0
   local drift = c.drift * assist.drift
+  local loose = max(drift, holdShare(c))
+  local held = holdShare(c) * assist.hold
   if assist.esc > 0 and speed > 4 and vx > 0 then
     local yawLimit = spec.grip * assist.grip * G / speed * 1.15
     local yawRef = max(-yawLimit, min(yawLimit, vx * tan(steer) / spec.wheelbase))
@@ -564,13 +635,13 @@ function dynamics.step(c, input, vx, vy, r, dt)
     -- Arcade cars rotate on to the line sooner than their tyres alone would.
     if assist.turn > 0 and yawRef * yawErr < 0 then
       local help = spec.inertia * abs(yawErr) * assist.turn
-      help = min(help, spec.mass * G * spec.wheelbase * 0.5) * (1 - drift)
+      help = min(help, spec.mass * G * spec.wheelbase * 0.5) * (1 - loose)
       escMoment = yawRef > 0 and help or -help
     end
 
     -- A drift is allowed to run wide of what stability control would accept.
-    local slide = max(0, abs(beta) - (0.11 + (DRIFT_MAX_BETA - 0.11) * drift)) / 0.3
-    local over = max(0, abs(yawErr) - 0.18 - drift * 2)
+    local slide = max(0, abs(beta) - (0.11 + (DRIFT_MAX_BETA - 0.11) * loose)) / 0.3
+    local over = max(0, abs(yawErr) - 0.18 - loose * 2)
     if over > 0 or slide > 0 then
       local amount = min(1, over * 1.1 + slide)
       local moment = spec.mass * G * spec.wheelbase * 0.42 * amount * assist.esc
@@ -607,6 +678,17 @@ function dynamics.step(c, input, vx, vy, r, dt)
       local hold = spec.inertia * (DRIFT_HOLD_DAMP * rate - DRIFT_HOLD_PULL * (wanted - beta))
       local limit = spec.mass * G * spec.wheelbase * 0.5
       escMoment = max(-limit, min(limit, hold)) * drift
+    elseif held > 0 and not input.handbrake then
+      -- Let go, the gas keeps it sprung towards the take's angle, or towards
+      -- straight once the driver stops holding it, handing back to the other
+      -- corrections as the hold runs out.
+      local wanted, holding = holdAngle(c, input)
+      local rate = max(-3, min(3, betaRate))
+      local damp = DRIFT_HOLD_DAMP
+      if not holding and countersteering(c) then damp = damp * HOLD_CATCH_DAMP end
+      local hold = spec.inertia * (damp * rate - DRIFT_HOLD_PULL * (wanted - beta))
+      local limit = spec.mass * G * spec.wheelbase * 0.5
+      escMoment = escMoment * (1 - held) + max(-limit, min(limit, hold)) * held
     end
   end
 
@@ -679,7 +761,7 @@ function dynamics.step(c, input, vx, vy, r, dt)
       drag = drag * penalty
     end
     -- A drifting tail keeps enough grip to hold the angle, not to stop it.
-    if not w.front then grip = grip * (1 - drift * DRIFT_REAR_CUT) end
+    if not w.front then grip = grip * (1 - max(drift, held) * DRIFT_REAR_CUT) end
 
     local loadRatio = w.fz / nominalLoad
     local mu = grip * max(0.6, 1 - LOAD_SENSITIVITY * (loadRatio - 1))
