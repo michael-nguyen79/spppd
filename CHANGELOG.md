@@ -14,6 +14,13 @@ first launch after updating builds the sounds again, once.
 - APEX, a low coupe with a twin-rotor engine: 1280 kg, 290 kW, 301 km/h. It sounds like
   nothing else in the garage: the even buzz of the rotors, a small turbo on its own low
   down, then the second one coming in, and its own blow-off when you lift.
+- Every car has more of its own character: its own front and rear tyres, a
+  differential (open, limited-slip or locked), where its engine sits, how its
+  downforce is balanced, and a turbo's fatter mid-range and lag. A held drift runs at
+  the car's own angle: wider for TOFU RUNNER and the big-power rear-drive cars,
+  tighter for HOT HATCH.
+- Cars are plain data files now, checked when the game loads, with a template and a
+  guide to every field (CARS.md). Adding a car is copying a file.
 
 ### Online
 
@@ -43,6 +50,12 @@ first launch after updating builds the sounds again, once.
   3 s for the rear-drive road cars, 2 s for the race cars and the lighter AWD cars,
   1.5 s for the heavy AWD cars and 1 s for HOT HATCH. SPORT holds them too, a bit
   shorter, after its handbrake swings the tail out.
+- Slides and corners feel more like the car. Push a rear tyre past its limit and it
+  breaks away and slides on a little less grip until you catch it. A corner taken too
+  fast pushes wide, and braking into it brings the nose back in. Limited-slip cars can
+  be steered on the throttle out of corners, an open diff spins its inside wheel, and
+  BAJA BEAST's locked one makes it plough until it's on the power. ARCADE keeps its
+  help, so it stays easy; SPORT and SIM show the most.
 
 ### Radio
 

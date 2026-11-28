@@ -1,0 +1,88 @@
+-- A new car: copy this file to <id>.lua, then delete every line you don't change.
+-- A field you leave out takes the value shown here. CARS.md says what each does.
+-- Plain data only: no require, no math, no functions. Angles are in degrees.
+return {
+  id = "template",
+  name = "TEMPLATE",
+  blurb = "One line about how it drives.",
+  chassis = {
+    mass = 1400,            -- kg
+    weightFront = 0.52,     -- share of the weight on the front axle
+    cgHeight = 0.52,        -- m
+    wheelbase = 2.65,       -- m
+    track = 1.6,            -- m, between the wheels across
+    length = 4.5,           -- m
+    width = 1.85,           -- m
+    layout = "front",       -- front, mid or rear: where the engine sits
+    -- inertia = 3000,      -- kg m^2; worked out from the size and layout if left out
+    -- inertiaScale = 1,    -- overrides what the layout does to the inertia
+  },
+  suspension = {
+    rollBalance = 0.55,     -- share of the sideways load transfer on the front axle
+  },
+  tyres = {
+    grip = 1.1,             -- friction coefficient
+    peakSlip = 0.15,        -- slip angle at peak grip (rad)
+    -- frontGrip = 1.1,     -- each axle's own grip, for staggered tyres
+    -- rearGrip = 1.1,
+    -- frontPeakSlip = 0.15,
+    -- rearPeakSlip = 0.15,
+    looseGrip = 1,          -- grip multiplier on grass and gravel
+    looseDrag = 1,          -- share of the off-road speed penalty it pays
+  },
+  engine = {
+    curve = "piston",       -- piston, turbo or motor (a motor needs sound.cylinders = 0)
+    peakTorque = 400,       -- Nm
+    redline = 7000,         -- rpm
+    idleRpm = 900,          -- rpm
+    engineBrake = 900,      -- N off the throttle
+    spool = 0,              -- s for a turbo to come on boost
+  },
+  drivetrain = {
+    drive = "RWD",          -- RWD, FWD or AWD
+    awdFront = 0.4,         -- AWD: share of the drive to the front
+    gears = { 3.6, 2.3, 1.7, 1.3, 1.03, 0.84 },
+    finalDrive = 3.6,
+    reverseGear = 3.4,
+    diff = "even",          -- even, open, lsd or locked
+    lsdLock = 0.3,          -- how hard a limited-slip diff locks
+    efficiency = 0.88,      -- share of the torque that reaches the wheels
+    wheelRadius = 0.33,     -- m
+    shiftTime = 0.11,       -- s
+  },
+  aero = {
+    dragArea = 0.68,        -- Cd * A
+    liftArea = 0.15,        -- downforce coefficient * A
+    -- front = 0.52,        -- share of the downforce on the front axle; weightFront if left out
+  },
+  brakes = {
+    brakeG = 1.35,          -- peak brake force as a multiple of the weight
+    bias = 0.64,            -- share of the braking on the front axle
+    handbrakeForce = 9000,  -- N
+  },
+  steering = {
+    lock = 34,              -- degrees at full lock
+    speed = 420,            -- degrees per second at a standstill
+  },
+  boost = {
+    power = 150000,         -- W
+    time = 3,               -- s of boost in a full tank
+    cooldown = 10,          -- s to fill it when not sliding
+  },
+  handling = {
+    driftHold = 2,          -- s the gas holds a drift after the handbrake (ARCADE)
+    driftAngle = 1,         -- how wide a held drift runs
+  },
+  sound = {                 -- the sound only
+    cylinders = 8,          -- 0 is electric; rotors on a rotary
+    turbos = 0,             -- 0, 1, 2 or 4
+    supercharged = false,
+    raceExhaust = false,
+    rotary = false,
+    sequential = false,
+  },
+  looks = {
+    body = "sedan",         -- see CARS.md for the bodies
+    color = { 0.8, 0.1, 0.1 },
+  },
+}

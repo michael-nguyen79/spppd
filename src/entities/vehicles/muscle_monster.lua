@@ -1,30 +1,21 @@
-local base = require("src.entities.vehicles.base")
-
-return base.define({
+return {
   id = "muscle_monster",
   name = "MUSCLE MONSTER",
   blurb = "Too much engine, not enough tyre. A smoke machine.",
-  bodyStyle = "muscle",
-  color = { 0.55, 0.05, 0.08 },
-  mass = 1980,
-  weightFront = 0.52,
-  cgHeight = 0.54,
-  wheelbase = 2.95,
-  track = 1.65,
-  length = 5.0,
-  width = 1.95,
-  rollBalance = 0.6,
-  grip = 1.18,
-  driftHold = 3.1,
-  looseDrag = 0.9,
-  cylinders = 8,
-  supercharged = true,
-  peakTorque = 1100,
-  redline = 6400,
-  gears = { 3.2, 2.1, 1.55, 1.2, 0.95, 0.76 },
-  finalDrive = 3.1,
-  dragArea = 0.88,
-  brakeG = 1.25,
-  handbrakeForce = 12000,
-  boostPower = 190000,
-})
+  chassis = {
+    mass = 1980, weightFront = 0.52, cgHeight = 0.54, wheelbase = 2.95, track = 1.65,
+    length = 5, width = 1.95,
+  },
+  suspension = { rollBalance = 0.6 },
+  tyres = { frontGrip = 1.15, rearGrip = 1.215, looseDrag = 0.9 },
+  engine = { peakTorque = 1100, redline = 6400 },
+  drivetrain = {
+    gears = { 3.2, 2.1, 1.55, 1.2, 0.95, 0.76 }, finalDrive = 3.1, diff = "lsd", lsdLock = 0.4,
+  },
+  aero = { dragArea = 0.88 },
+  brakes = { brakeG = 1.25, handbrakeForce = 12000 },
+  boost = { power = 190000 },
+  handling = { driftHold = 3.1, driftAngle = 1.05 },
+  sound = { cylinders = 8, supercharged = true },
+  looks = { body = "muscle", color = { 0.55, 0.05, 0.08 } },
+}
