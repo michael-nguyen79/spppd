@@ -283,88 +283,97 @@ plans.suv = {
   },
 }
 
--- A tiny open two-seater: round all over, a grin of an intake on the nose, the
--- pop-ups shut flat, and the roof folded away behind two seats and their hoops.
+-- A tiny open two-seater: an egg of a nose with the pop-ups shut flat in it, a
+-- small upright screen, two seats in the open, and a round tail with its lamps
+-- wrapped round the corners.
 plans.roadster = {
-  corner = 0.35, axleShift = 0,
-  headlamp = { 0.84, 0.62 }, taillamp = { 0.97, 0.7 },
+  corner = 0.3, axleShift = 0,
+  headlamp = { 0.82, 0.58 }, taillamp = { 0.97, 0.66 },
   outline = {
-    { -1, 0.62 }, { -0.96, 0.84 }, { -0.82, 0.96 }, { -0.56, 1 }, { -0.36, 0.97 }, { -0.1, 0.93 }, { 0.2, 0.93 },
-    { 0.42, 0.97 }, { 0.62, 0.98 }, { 0.82, 0.9 }, { 0.95, 0.7 }, { 1, 0.4 }, { 1, 0 },
+    { -1, 0.38 }, { -0.985, 0.62 }, { -0.94, 0.8 }, { -0.86, 0.92 }, { -0.72, 0.98 }, { -0.56, 1 }, { -0.36, 0.98 }, { -0.1, 0.95 },
+    { 0.2, 0.95 }, { 0.42, 0.98 }, { 0.62, 0.97 }, { 0.78, 0.9 }, { 0.9, 0.76 }, { 0.97, 0.56 }, { 1, 0.3 }, { 1, 0 },
   },
   parts = {
     -- Round hips and front wings either side of a narrow waist.
-    { SHADE, pair = { 0.24, 0.86, -0.12, 0.86, -0.36, 0.9, -0.36, 0.97, -0.1, 0.93, 0.2, 0.93 } },
-    { LIGHT, pair = { -0.4, 0.84, -0.76, 0.86, -0.8, 0.94, -0.56, 0.98 } },
-    { LIGHT, pair = { 0.72, 0.84, 0.42, 0.82, 0.46, 0.94, 0.64, 0.95 } },
-    -- A bonnet with a soft bulge down the middle.
-    { DIP, across = { 0.9, 0.3, 0.3, 0.36, 0.3, 0.1 } },
-    { SEAM, trace = { 0.93, 0.5, 0.32, 0.66 } },
-    -- Pop-up covers lying shut.
-    { SHADE, pair = { 0.88, 0.48, 0.86, 0.76, 0.74, 0.8, 0.76, 0.5 }, soft = 1 },
-    { SEAM, trace = { 0.88, 0.48, 0.86, 0.76, 0.74, 0.8, 0.76, 0.5, 0.88, 0.48 }, width = 0.7 },
-    -- The grin, and the little lamps at the corners of the nose.
-    { BLACK, across = { 1, 0.4, 0.97, 0.46, 0.925, 0.36, 0.915, 0.1 }, soft = 2 },
-    { AMBER, pair = { 0.955, 0.56, 0.94, 0.68, 0.91, 0.68, 0.925, 0.56 }, soft = 1 },
-    -- A small raked screen in its frame.
-    { TRIM, across = { 0.26, 0.14, 0.24, 0.8, 0.12, 0.76, 0.14, 0.14 } },
-    { GLASS, across = { 0.24, 0.14, 0.22, 0.74, 0.14, 0.7, 0.16, 0.14 } },
-    { SHEEN, solo = { 0.22, 0.5, 0.22, 0.2, 0.17, 0.18, 0.17, 0.46 } },
-    -- The open cockpit: a dark tub, two seats, the hoops behind them.
-    { SEAT_TUB, across = { 0.12, 0.76, -0.36, 0.76, -0.42, 0.66, -0.42, 0.1 }, soft = 2 },
-    { BLACK, across = { 0.12, 0.08, -0.3, 0.08 } },
-    { SEAT, pair = { 0.0, 0.6, 0.02, 0.2, -0.22, 0.2, -0.24, 0.6 }, soft = 2 },
-    { SEAT, pair = { -0.26, 0.56, -0.26, 0.24, -0.36, 0.26, -0.36, 0.54 }, soft = 3 },
-    -- The hood folded down on the deck.
-    { BLACK, across = { -0.43, 0.72, -0.5, 0.7, -0.5, 0.1 }, soft = 1 },
-    -- A short boot lid and oval lamps round the tail.
-    { SEAM, trace = { -0.58, 0.1, -0.58, 0.66, -0.92, 0.64 } },
-    { TAIL, pair = { -0.985, 0.5, -0.96, 0.8, -0.9, 0.88, -0.93, 0.6 }, soft = 2 },
-    { BLACK, pair = { 0.2, 0.93, 0.2, 1.06, 0.15, 1.06, 0.15, 0.93 } },
+    { SHADE, pair = { 0.26, 0.88, -0.14, 0.88, -0.36, 0.91, -0.36, 0.98, -0.1, 0.95, 0.2, 0.95 } },
+    { LIGHT, pair = { -0.3, 0.86, -0.6, 0.9, -0.84, 0.84, -0.8, 0.95, -0.58, 0.99, -0.36, 0.97 }, soft = 2 },
+    { LIGHT, pair = { 0.3, 0.88, 0.6, 0.88, 0.8, 0.76, 0.78, 0.88, 0.62, 0.96, 0.42, 0.97 }, soft = 2 },
+    -- The bonnet runs between the wings down to the bumper.
+    { SEAM, trace = { 0.9, 0.0, 0.89, 0.34, 0.84, 0.52, 0.86, 0.72 } },
+    { SEAM, trace = { 0.84, 0.52, 0.6, 0.66, 0.28, 0.7 } },
+    { LIGHT, solo = { 0.84, -0.06, 0.84, -0.4, 0.4, -0.5, 0.36, -0.1 }, soft = 2 },
+    -- Pop-up lids lying shut, just behind the bumper.
+    { SHADE, pair = { 0.86, 0.28, 0.83, 0.5, 0.72, 0.53, 0.75, 0.3 }, soft = 1 },
+    { SEAM, trace = { 0.86, 0.28, 0.83, 0.5, 0.72, 0.53, 0.75, 0.3, 0.86, 0.28 }, width = 0.7 },
+    -- The grin just shows under the tip of the nose, lamps at its corners.
+    { BLACK, across = { 1.0, 0.2, 0.992, 0.26, 0.978, 0.2, 0.978, 0.08 }, soft = 1 },
+    { AMBER, pair = { 0.97, 0.5, 0.94, 0.66, 0.91, 0.64, 0.945, 0.48 }, soft = 1 },
+    -- A small upright screen in its frame, and the mirrors on the doors.
+    { TRIM, across = { 0.24, 0.1, 0.23, 0.74, 0.18, 0.82, 0.1, 0.8, 0.12, 0.1 } },
+    { GLASS, across = { 0.22, 0.1, 0.21, 0.7, 0.17, 0.76, 0.13, 0.74, 0.14, 0.1 } },
+    { SHEEN, solo = { 0.2, 0.5, 0.2, 0.2, 0.16, 0.18, 0.16, 0.46 } },
+    { BLACK, pair = { 0.12, 0.94, 0.12, 1.07, 0.06, 1.07, 0.06, 0.94 }, soft = 1 },
+    -- The open cockpit: a dark tub, two seats with their headrests.
+    { SEAT_TUB, across = { 0.1, 0.8, -0.36, 0.8, -0.42, 0.7, -0.42, 0.1 }, soft = 2 },
+    { BLACK, across = { 0.1, 0.07, -0.3, 0.07 } },
+    { SEAT, pair = { 0.0, 0.62, 0.02, 0.18, -0.22, 0.18, -0.24, 0.62 }, soft = 2 },
+    { SEAT, pair = { -0.26, 0.56, -0.26, 0.24, -0.35, 0.26, -0.35, 0.54 }, soft = 3 },
+    -- The hood folded down behind them under its cover.
+    { BLACK, across = { -0.42, 0.74, -0.5, 0.72, -0.52, 0.1 }, soft = 1 },
+    -- A rounded boot lid, then lamps wrapped round the corners of the tail.
+    { SEAM, trace = { -0.6, 0, -0.6, 0.58, -0.64, 0.66, -0.84, 0.66, -0.9, 0.56, -0.93, 0 } },
+    { LIGHT, solo = { -0.62, -0.08, -0.62, -0.5, -0.84, -0.5, -0.87, -0.08 }, soft = 2 },
+    { TRIM, across = { -0.98, 0.06, -0.975, 0.36, -0.995, 0.36, -1.0, 0.06 } },
+    { TAIL, pair = { -0.99, 0.36, -0.97, 0.6, -0.92, 0.78, -0.85, 0.89, -0.83, 0.82, -0.89, 0.7, -0.935, 0.54, -0.95, 0.36 }, soft = 1 },
   },
 }
 
--- A long, low coupe all in curves: pop-ups shut in a soft nose, a roof with two
--- bubbles in it, a big curved hatch of glass, a wing, and round lamps on the tail.
+-- A long, low coupe all in curves: wings standing proud of a low bonnet with
+-- the pop-ups in their tips, a teardrop of a canopy with a double-bubble roof,
+-- a hoop of a wing, and lamps across a round tail.
 plans.rotary = {
-  corner = 0.4, axleShift = 0,
-  headlamp = { 0.85, 0.64 }, taillamp = { 0.98, 0.62 },
+  corner = 0.25, axleShift = 0,
+  headlamp = { 0.8, 0.62 }, taillamp = { 0.95, 0.6 },
   outline = {
-    { -1, 0.56 }, { -0.97, 0.8 }, { -0.86, 0.94 }, { -0.62, 1 }, { -0.4, 0.98 }, { -0.16, 0.92 }, { 0.1, 0.92 },
-    { 0.36, 0.97 }, { 0.6, 0.97 }, { 0.8, 0.88 }, { 0.94, 0.66 }, { 1, 0.36 }, { 1, 0 },
+    { -1, 0.22 }, { -0.985, 0.5 }, { -0.955, 0.7 }, { -0.9, 0.83 }, { -0.8, 0.93 }, { -0.62, 1 },
+    { -0.4, 0.98 }, { -0.2, 0.92 }, { 0.12, 0.91 }, { 0.36, 0.96 }, { 0.56, 0.97 }, { 0.7, 0.93 },
+    { 0.82, 0.84 }, { 0.92, 0.7 }, { 0.975, 0.5 }, { 1, 0.22 }, { 1, 0 },
   },
   parts = {
-    -- Hips swelling over the rear wheels, and the front wings.
-    { SHADE, pair = { 0.2, 0.84, -0.18, 0.84, -0.4, 0.9, -0.4, 0.98, -0.16, 0.92, 0.1, 0.92 } },
-    { LIGHT, pair = { -0.44, 0.84, -0.82, 0.86, -0.84, 0.93, -0.62, 0.98 } },
-    { LIGHT, pair = { 0.72, 0.84, 0.38, 0.84, 0.4, 0.94, 0.6, 0.95 } },
-    -- A long bonnet, low between the wings, with a small duct in it.
-    { DIP, across = { 0.9, 0.34, 0.36, 0.44, 0.36, 0.1 } },
-    { SEAM, trace = { 0.94, 0.54, 0.36, 0.7 } },
-    -- Pop-up covers lying shut.
-    { SHADE, pair = { 0.9, 0.5, 0.86, 0.78, 0.76, 0.82, 0.78, 0.52 }, soft = 1 },
-    { SEAM, trace = { 0.9, 0.5, 0.86, 0.78, 0.76, 0.82, 0.78, 0.52, 0.9, 0.5 }, width = 0.7 },
-    -- A wide oval mouth, and the indicators beside it.
-    { BLACK, across = { 1, 0.46, 0.97, 0.52, 0.93, 0.42, 0.92, 0.1 }, soft = 2 },
-    { AMBER, pair = { 0.955, 0.6, 0.935, 0.7, 0.905, 0.7, 0.92, 0.6 }, soft = 1 },
-    -- A curved screen, then one long window a side round the cabin.
-    { GLASS, across = { 0.36, 0.14, 0.34, 0.56, 0.24, 0.72, 0.04, 0.62, 0.07, 0.14 } },
-    { SHEEN, solo = { 0.3, 0.44, 0.32, 0.2, 0.1, 0.12, 0.08, 0.3 } },
-    { GLASS, pair = { 0.22, 0.78, 0.03, 0.66, -0.3, 0.62, -0.36, 0.76 } },
-    { SEAM, trace = { 0.03, 0.64, -0.32, 0.6 } },
-    -- The roof's two bubbles, with a channel between them.
-    { LIGHT, pair = { -0.02, 0.48, -0.02, 0.2, -0.3, 0.22, -0.3, 0.46 }, soft = 3 },
-    { SHADE, across = { 0.0, 0.05, -0.32, 0.05 } },
-    -- A big curved hatch of glass, falling to the tail.
-    { GLASS, across = { -0.36, 0.1, -0.35, 0.54, -0.5, 0.6, -0.66, 0.48, -0.68, 0.1 } },
-    { SHEEN, solo = { -0.4, 0.4, -0.4, 0.16, -0.56, 0.14, -0.58, 0.32 } },
-    -- The wing on its shadow, then round lamps set in a black band.
-    { SHADE, across = { -0.79, 0.1, -0.79, 0.86, -0.84, 0.88, -0.86, 0.1 } },
-    { BLACK, across = { -0.81, 0.1, -0.81, 0.84, -0.84, 0.86, -0.845, 0.1 } },
-    { BLACK, across = { -0.995, 0.1, -0.99, 0.7, -0.955, 0.78, -0.955, 0.1 } },
-    { TAIL, pair = { -0.995, 0.5, -0.99, 0.72, -0.96, 0.74, -0.96, 0.5 }, soft = 3 },
-    { TAIL, pair = { -0.995, 0.24, -0.995, 0.42, -0.965, 0.42, -0.965, 0.24 }, soft = 3 },
-    { BLACK, pair = { 0.24, 0.92, 0.24, 1.06, 0.19, 1.06, 0.19, 0.92 } },
+    -- The doors sit in between hips and front wings that both stand proud.
+    { SHADE, pair = { 0.24, 0.84, -0.22, 0.84, -0.4, 0.9, -0.4, 0.98, -0.2, 0.92, 0.12, 0.91 } },
+    { LIGHT, pair = { -0.3, 0.82, -0.6, 0.86, -0.86, 0.78, -0.82, 0.93, -0.6, 0.99, -0.4, 0.97 }, soft = 2 },
+    { LIGHT, pair = { 0.3, 0.84, 0.6, 0.84, 0.86, 0.66, 0.84, 0.8, 0.66, 0.94, 0.4, 0.95 }, soft = 2 },
+    -- The bonnet sits down between the wings, with a duct at its nose.
+    { SHADE, pair = { 0.96, 0.4, 0.86, 0.54, 0.6, 0.64, 0.3, 0.68, 0.3, 0.6, 0.6, 0.56, 0.86, 0.46 }, soft = 2 },
+    { SEAM, trace = { 0.97, 0.4, 0.86, 0.54, 0.6, 0.64, 0.3, 0.68 } },
+    { LIGHT, solo = { 0.88, -0.06, 0.88, -0.36, 0.4, -0.48, 0.36, -0.1 }, soft = 2 },
+    { SEAM, across = { 0.84, 0.04, 0.76, 0.07 } },
+    -- Pop-up lids lying shut in the tips of the wings.
+    { SHADE, pair = { 0.86, 0.5, 0.8, 0.72, 0.68, 0.77, 0.73, 0.54 }, soft = 1 },
+    { SEAM, trace = { 0.86, 0.5, 0.8, 0.72, 0.68, 0.77, 0.73, 0.54, 0.86, 0.5 }, width = 0.7 },
+    -- The mouth just shows under the tip of the nose, lamps beside it.
+    { BLACK, across = { 1.0, 0.2, 0.99, 0.26, 0.974, 0.2, 0.974, 0.08 }, soft = 1 },
+    { AMBER, pair = { 0.975, 0.34, 0.95, 0.5, 0.925, 0.5, 0.952, 0.32 }, soft = 1 },
+    -- A canopy like a teardrop: a wide curved screen, side glass that narrows
+    -- back, a small roof and a long curved hatch.
+    { GLASS, across = { 0.33, 0.08, 0.31, 0.46, 0.24, 0.68, 0.17, 0.74, -0.03, 0.6, -0.01, 0.08 }, soft = 1 },
+    { SHEEN, solo = { 0.28, 0.44, 0.29, 0.18, 0.06, 0.1, 0.04, 0.3 } },
+    { GLASS, pair = { 0.15, 0.78, -0.03, 0.64, -0.32, 0.56, -0.5, 0.56, -0.4, 0.7 }, soft = 1 },
+    { SEAM, trace = { -0.03, 0.62, -0.34, 0.54 } },
+    { LIGHT, pair = { -0.04, 0.5, -0.04, 0.16, -0.32, 0.18, -0.32, 0.44 }, soft = 3 },
+    { SHADE, across = { -0.02, 0.05, -0.33, 0.05 } },
+    { GLASS, across = { -0.35, 0.08, -0.34, 0.5, -0.46, 0.54, -0.6, 0.44, -0.67, 0.28, -0.68, 0.08 }, soft = 1 },
+    { SHEEN, solo = { -0.38, 0.38, -0.38, 0.14, -0.56, 0.12, -0.58, 0.28 } },
+    -- The wing: a painted hoop from hip to hip, over its own shadow.
+    { SEAM, across = { -0.83, 0.06, -0.83, 0.74, -0.75, 0.88, -0.8, 0.91, -0.9, 0.8, -0.92, 0.06 }, soft = 1 },
+    { SEAM, across = { -0.85, 0.06, -0.85, 0.74, -0.8, 0.84, -0.88, 0.76, -0.9, 0.06 }, soft = 1 },
+    { LIGHT, across = { -0.79, 0.06, -0.79, 0.72, -0.73, 0.86, -0.77, 0.89, -0.85, 0.76, -0.85, 0.06 }, soft = 1 },
+    { SEAM, trace = { -0.79, 0, -0.79, 0.72, -0.73, 0.86 }, width = 0.6 },
+    -- A dark band across the tail, the lamps at its ends.
+    { BLACK, across = { -0.978, 0.06, -0.97, 0.3, -0.99, 0.3, -1.0, 0.06 } },
+    { TAIL, pair = { -0.99, 0.26, -0.975, 0.5, -0.94, 0.68, -0.88, 0.8, -0.86, 0.74, -0.91, 0.64, -0.94, 0.48, -0.955, 0.26 }, soft = 1 },
+    { BLACK, pair = { 0.18, 0.9, 0.18, 1.04, 0.12, 1.04, 0.12, 0.9 }, soft = 1 },
   },
 }
 
