@@ -981,6 +981,13 @@ local function pickRow()
   }
 end
 
+-- The built-in track this driver picked for a quick match.
+local function pickedEntry()
+  for _, entry in ipairs(catalog.builtin()) do
+    if entry.name == network.myPick then return entry end
+  end
+end
+
 local function typingCode()
   return ui.editing and ui.editing.field == "room" and ui.editing.value ~= ""
 end
@@ -1019,6 +1026,13 @@ local function onlineRows()
     if network.match and network.match.canPick then
       rows[2] = pickRow()
       rows[2].disabled = not network.picksOpen()
+    end
+    if network.match and network.match.canReady then
+      rows[#rows + 1] = { label = "START NOW", disabled = not network.canReady(), value = function()
+          local ready, total = network.readyCount()
+          local yes = network.myReady and "YES" or "NO"
+          return total > 1 and string.format("%s %d/%d", yes, ready, total) or yes
+        end, activate = function() network.setReady(not network.myReady) end }
     end
     rows[#rows + 1] = changeCar
     rows[#rows + 1] = back
@@ -1376,7 +1390,9 @@ local function drawOnlineNotes(x, y, w, s, bottom)
   return y + fit.height
 end
 
-local function drawSetupPreview(sw, sh, boardW, s, carOnly)
+-- carOnly is true on the ONLINE screen, with the notes over the car, or "car"
+-- for the car alone. entry shows that track in place of the one set.
+local function drawSetupPreview(sw, sh, boardW, s, carOnly, entry)
   local x = boardW + 14 * s
   local w = sw - x - 14 * s
   if w < 120 * s then return end
@@ -1386,8 +1402,7 @@ local function drawSetupPreview(sw, sh, boardW, s, carOnly)
   local two = not carOnly and menu.screen == "setup" and splitting()
   local spec, color = driverCar(two and menu.driver or 1)
 
-  local entry
-  if not carOnly then
+  if not carOnly and not entry then
     if settings.mode == "freestyle" then entry = freestyleEntry() else entry = currentEntry() end
   end
   if entry then
@@ -1413,7 +1428,7 @@ local function drawSetupPreview(sw, sh, boardW, s, carOnly)
 
   -- The stats need a taller panel. Online, they give way to the notes over it.
   local withStats = true
-  if carOnly then
+  if carOnly == true then
     local notesBottom = drawOnlineNotes(x, 14 * s, w, s, sh - (14 + 72 + 6) * s)
     withStats = notesBottom + 6 * s <= sh - 114 * s
   end
@@ -1657,6 +1672,12 @@ function drawScreen(sw, sh)
     local focused = ui.list(menu.screen, rows, x, y, listW, rowH, size, s, maxRows)
     if menu.screen == "setup" or menu.screen == "host" then
       drawSetupPreview(sw, sh, w, s)
+    elseif menu.screen == "online" and network.slot and menu.lobbyPanel == "car" then
+      drawSetupPreview(sw, sh, w, s, "car")
+    elseif menu.screen == "online" and network.slot and menu.lobbyPanel == "track" then
+      drawSetupPreview(sw, sh, w, s)
+    elseif menu.screen == "online" and network.slot and focused.label == "TRACK" and network.myPick then
+      drawSetupPreview(sw, sh, w, s, false, pickedEntry())
     elseif menu.screen == "online" and network.slot then
       drawLobby(sw, sh, w, s)
     elseif menu.screen == "online" then

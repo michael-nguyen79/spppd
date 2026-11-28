@@ -210,10 +210,13 @@ function network.unpackMatch(rest)
   for seat, count in f[7]:gmatch("(%d+):(%d+)") do votes[tonumber(seat)] = tonumber(count) end
   local picks = {}
   for seat, id in (f[8] or ""):gmatch("(%d+):([%w_]+)") do picks[tonumber(seat)] = id end
+  local ready = {}
+  for seat in (f[10] or ""):gmatch("%d+") do ready[tonumber(seat)] = true end
   return {
     kind = kind, track = track, laps = math.max(config.LAPS_MIN, math.min(config.LAPS_MAX, math.floor(laps))),
     time = time, startIn = startIn, online = math.max(0, math.floor(online)), votes = votes,
     picks = picks, canPick = f[9] ~= nil, open = f[9] == "1",
+    ready = ready, canReady = f[10] ~= nil,
   }
 end
 
@@ -452,6 +455,30 @@ function network.pickCounts()
   return counts
 end
 
+-- START NOW in a quick match: once everyone in the room wants to, the relay
+-- starts as soon as picks close, without waiting out the fill.
+function network.canReady()
+  return network.picksOpen() and network.match.canReady
+end
+
+function network.setReady(want)
+  network.myReady = want
+  if network.canReady() then send("event|ready|" .. (want and "1" or "0") .. "|") end
+end
+
+-- How many in the room want to start now, and how many are in it.
+function network.readyCount()
+  local ready, total = 0, 1
+  for _ in pairs(network.peers) do total = total + 1 end
+  for _ in pairs(network.match and network.match.ready or {}) do ready = ready + 1 end
+  return ready, total
+end
+
+local function readyPending()
+  local match = network.match
+  return match and network.slot and network.canReady() and (match.ready[network.slot] or false) ~= (network.myReady or false)
+end
+
 -- Until the relay says it has this game's pick, it's asked again.
 local function pickPending()
   local match = network.match
@@ -575,6 +602,7 @@ local function reset()
   network.votedOut = {}
   network.names = {}
   network.locked = false
+  network.myReady = false
 end
 
 function network.fail(message)
@@ -1039,6 +1067,7 @@ local function tick()
   end
   send(network.packHello(myHello()))
   if pickPending() then send("event|pick|" .. (network.myPick or "any") .. "|") end
+  if readyPending() then send("event|ready|" .. (network.myReady and "1" or "0") .. "|") end
   local kicking = network.kicking
   if kicking then
     if now() - kicking.since > KICK_LIMIT then

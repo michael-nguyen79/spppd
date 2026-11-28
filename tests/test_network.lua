@@ -217,6 +217,9 @@ h.describe("network", function()
     h.assertEq(picked.picks[1], "boat")
     h.assertEq(picked.picks[3], "touge")
     h.assertTrue(not network.unpackMatch("quick|boat|5|dusk|15|12||1:boat|0").open, "closed")
+    h.assertTrue(not picked.canReady, "a relay from before START NOW offers none")
+    local ready = network.unpackMatch("quick|boat|5|dusk|15|12||1:boat|1|1,3")
+    h.assertTrue(ready.canReady and ready.ready[1] and ready.ready[3] and not ready.ready[2])
     h.assertEq(network.unpackMatch("quick|../x|2|dusk|15|1|"), nil, "or a track that isn't a name")
   end)
 
@@ -455,6 +458,19 @@ h.describe("network", function()
     network.match = network.unpackMatch("quick|oasis|2|dusk|-1|3||1:boat|0")
     rows = menu.onlineRows()
     h.assertTrue(rows[2].label == "TRACK" and rows[2].disabled, "greyed, not gone, once picks close")
+    -- START NOW, with one other driver waiting who already wants to.
+    local peers, slot = network.peers, network.slot
+    network.peers, network.slot = { [2] = {} }, 1
+    network.match = network.unpackMatch("quick|oasis|2|dusk|10|3||1:boat|1|2")
+    rows = menu.onlineRows()
+    h.assertEq(rows[3].label, "START NOW")
+    h.assertEq(rows[3].value(), "NO 1/2")
+    rows[3].activate()
+    h.assertTrue(network.myReady, "pressing it says so")
+    network.match = network.unpackMatch("quick|oasis|2|dusk|3|3||1:boat|0|1,2")
+    rows = menu.onlineRows()
+    h.assertTrue(rows[3].disabled and rows[3].value() == "YES 2/2", "and it closes with the picks")
+    network.peers, network.slot, network.myReady = peers, slot, false
     network.status, network.role, network.match, network.myPick = saved[1], saved[2], saved[3], saved[4]
   end)
 

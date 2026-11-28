@@ -1598,11 +1598,12 @@ forwards with the sender's seat, as `2|sync|...`, so a client can't pose as anot
 | `event\|queue\|5\|\|cookie\|\|features\|account\|proof\|mode\|data\|padding` | Client to relay | Find me a race. `mode` is `quick`. `data` is empty, kept for ranked |
 | `event\|kick\|seat\|` | Client to relay | My vote to remove the driver in `seat` from a quick match |
 | `event\|pick\|track\|` | Client to relay | The built-in track I want in this quick match, or `any` |
+| `event\|ready\|1\|` | Client to relay | START NOW in a quick match: `1` to start without waiting out the fill, `0` to take it back |
 | `event\|lock\|` | Client to relay | The race has started, so take nobody new |
 | `event\|leave\|` | Client to relay | Leaving |
 | `event\|cookie\|cookie` | Relay to client | Ask again with this. The answer to a request without a good cookie |
 | `event\|room\|seat\|CODE\|seats\|locked\|token\|away\|names` | Relay to client | Your seat, who's here, your token, which seats are away, and `seat:NAME,…` for seats signed in as drivers (3.2 relays on). On any change, and every second |
-| `event\|match\|kind\|track\|laps\|time\|startIn\|online\|votes` | Relay to client | After each `room` in a quick match: the relay's race, whole seconds until it stops filling (`-1` while alone), drivers on the relay, `seat:count,…` votes, then `seat:track,…` picks and `1` while picks are open (both left off by older relays) |
+| `event\|match\|kind\|track\|laps\|time\|startIn\|online\|votes` | Relay to client | After each `room` in a quick match: the relay's race, whole seconds until it stops filling (`-1` while alone), drivers on the relay, `seat:count,…` votes, then `seat:track,…` picks, `1` while picks are open, and `seat,…` ready to start now (each left off by older relays) |
 | `event\|error\|reason` | Relay to client | Refused entry, or refused a seat back |
 | `event\|closed\|reason` | Relay to client | Removed: a closed room, a ban, a restart |
 | `hello\|car\|paint\|have\|ready\|vote\|features\|handling\|gearbox\|race` | Everyone | Who I am, whether I hold the track, the round I'm ready for, the round I've asked for, my `FEATURES`, the handling and gearbox I drive with (3.0 stops after `features`), and `hash:laps:time` of the race my rematch vote is for (4.0 stops after `gearbox`, and its vote always counts) |
@@ -1856,6 +1857,13 @@ row stays, greyed. A driver waiting alone sets the track, and others joining can
 outvote them. The game keeps its pick for the next quick match. A relay from before
 picks sends no PICKS field, so the game shows no TRACK row.
 
+**Start now.** START NOW on the same screen sends `event|ready|1|` (or `0`), repeated
+with each hello until `match` shows it. Once two or more are in the room and all of
+them are ready, the relay brings the end of the fill forward to 3 s away, which closes
+picks at once, so the race starts as soon as everyone has the same track. A driver who
+leaves takes their READY with them, and can tip the rest into starting. Once picks
+close it can't be taken back. A relay without READY shows no START NOW row.
+
 **Changing car or track in a room.** CHANGE CAR, in the room before the start and on
 the results between races, opens CAR, PAINT, HANDLING and GEARBOX; each change goes out
 in the next hello (`network.setMe`) and takes back this driver's rematch vote, since the
@@ -1909,6 +1917,7 @@ are capped at 65536 entries, evicting at random.
  event|lock            lock the room
  event|kick            count a vote in a quick match
  event|pick            set this seat's track pick in a quick match, while picks are open
+ event|ready           1 or 0: this seat wants to start the quick match now, while picks are open
  event|host/join/back/queue  resend the room (the answer may have been lost)
 ```
 

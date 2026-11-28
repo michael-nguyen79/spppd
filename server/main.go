@@ -90,6 +90,7 @@ type Room struct {
 	Race   MatchRace            // the race the relay picked
 	Votes  map[int]map[int]bool // target seat -> the seats voting it out
 	Picks  map[int]string       // seat -> the track that driver wants, in a relay-made room
+	Ready  map[int]bool         // seats that want to start now, in a relay-made room
 }
 
 func (room *Room) members() []*Client {
@@ -150,7 +151,7 @@ type Relay struct {
 	away       time.Duration // how long a seat waits for its driver, past the race timeout
 	cookieKey  []byte
 	maxPlayers int
-	maxRooms   int // 0 for no limit beyond maxPlayers
+	maxRooms   int    // 0 for no limit beyond maxPlayers
 	web        string // what event|web answers, see web.go; "" for no track server
 	events     []Event
 	eventSeq   uint64
@@ -390,6 +391,8 @@ func (r *Relay) Handle(data []byte, addr *net.UDPAddr) {
 		r.vote(client, parts)
 	case "pick":
 		r.pick(client, parts)
+	case "ready":
+		r.ready(client, parts)
 	case "host", "join", "back", "queue":
 		// The answer may have been lost, so repeat it.
 		r.tell(client)
@@ -758,10 +761,12 @@ func (r *Relay) remove(client *Client) {
 		r.dropRoom(room)
 		return
 	}
+	delete(room.Ready, client.Slot)
 	if room.Kind != "" && !room.Locked && len(members) == 1 {
 		room.FillBy = time.Time{}
 		r.fill(room)
 	}
+	r.startIfReady(room)
 	r.announce(room)
 }
 
