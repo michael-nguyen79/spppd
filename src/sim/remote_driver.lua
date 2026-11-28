@@ -8,7 +8,15 @@ RemoteDriver.__index = RemoteDriver
 
 local MAX_EXTRAPOLATION = 0.25
 local SNAP_DISTANCE = 300
+-- How fast it closes on where it should be, a share of the gap a second. The car
+-- is steered there by its speed, not put there, so Box2D sees a car that moves
+-- and can push back. Put there every step, it would be shoved off and land back
+-- inside us, and each screen's own car would be hammered by one that always wins.
 local FOLLOW_RATE = 12
+-- Touching us, it closes more gently: their game had them beside us, ours has
+-- them a packet late, and chasing that hard drives them into our door.
+local TOUCH_RATE = 3
+local TOUCH_HOLD = 0.15  -- seconds a touch counts for, as contact flickers
 local GHOST_HOLD = 0.2  -- seconds, so it outlasts the gap between packets
 -- Silent this long, the driver has lost their connection, and their car would
 -- sit on the road as a wall. It's a ghost until they're back or gone.
@@ -32,15 +40,21 @@ function RemoteDriver:update(car, race, dt)
   local tx = state.x + vx * age
   local ty = state.y + vy * age
   local dx, dy = tx - x, ty - y
-  local k = 1 - math.exp(-dt * FOLLOW_RATE)
-  if dx * dx + dy * dy > SNAP_DISTANCE * SNAP_DISTANCE then k = 1 end
-  body:setPosition(x + dx * k, y + dy * k)
-  body:setLinearVelocity(vx, vy)
-
   local a = body:getAngle()
   local da = (state.a - a + math.pi) % (math.pi * 2) - math.pi
-  body:setAngle(a + da * k)
-  body:setAngularVelocity(0)
+  self.touching = car.touchedCar and TOUCH_HOLD or math.max(0, (self.touching or 0) - dt)
+  car.touchedCar = false
+  if dx * dx + dy * dy > SNAP_DISTANCE * SNAP_DISTANCE then
+    -- Back on the road after a reset, or a long way out: no point driving there.
+    body:setPosition(tx, ty)
+    body:setAngle(state.a)
+    body:setLinearVelocity(vx, vy)
+    body:setAngularVelocity(0)
+  else
+    local rate = self.touching > 0 and TOUCH_RATE or FOLLOW_RATE
+    body:setLinearVelocity(vx + dx * rate, vy + dy * rate)
+    body:setAngularVelocity(da * rate)
+  end
 
   local model = car.model
   model.steer, model.rpm, model.throttle, model.brake = state.steer, state.rpm, state.throttle, state.brake

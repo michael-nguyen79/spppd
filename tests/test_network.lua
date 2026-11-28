@@ -6,6 +6,8 @@ local Track = require("src.sim.track")
 local catalog = require("src.tracks.catalog")
 local garage = require("src.entities.garage")
 local socket = require("socket")
+local config = require("src.config")
+local world = require("src.world")
 
 -- Independent clients for the live relay tests.
 local function freshClient()
@@ -504,6 +506,63 @@ h.describe("network", function()
     race:destroy()
   end)
 
+  -- Side by side down a straight, the rival leaning in as rubbing does: their
+  -- game has them touching us, and their packets come 20 a second, 0.1 s late.
+  -- How hard our own car is jerked about says how rough the contact feels.
+  local function rub(seconds)
+    local M = config.METER
+    local track = Track.new(catalog.builtin()[1].def)
+    local stream = {}
+    local state, age
+    local race = Race.new({ mode = "race", track = track, laps = 2, seed = 1, startDelay = 0.01,
+      online = { slot = 1, peers = { { slot = 2, spec = garage[2], state = function() return state, age end } } } })
+    local me, rival = race.player, race.cars[2]
+    me.driver = { update = function(_, c) c.input.throttle, c.input.brake, c.input.steer = 0.5, 0, 0 end }
+    for _ = 1, 30 do race:step(1 / 120) end
+    local a = me.body:getAngle()
+    local fx, fy = math.cos(a), math.sin(a)        -- forward
+    local lx, ly = -fy, fx                          -- left
+    local gap = (me.width + rival.width) / 2 - 0.15 * M  -- 15 cm into us
+    local t, sendT, jerk, peak, hits, lastLat = 0, 0, 0, 0, 0, nil
+    while t < seconds do
+      sendT = sendT - 1 / 120
+      if sendT <= 0 then
+        sendT = 1 / 20
+        local x, y = me.body:getPosition()
+        local vx, vy = me.body:getLinearVelocity()
+        stream[#stream + 1] = { at = t + 0.1, s = { x = x + lx * gap, y = y + ly * gap, a = me.body:getAngle(),
+          vx = vx - lx * 0.5 * M, vy = vy - ly * 0.5 * M, steer = 0, rpm = 4000, throttle = 1, brake = 0, gear = 3 } }
+      end
+      while stream[1] and stream[1].at <= t do
+        state, age = stream[1].s, 0
+        table.remove(stream, 1)
+      end
+      if age then age = age + 1 / 120 end
+      world.events = {}
+      race:step(1 / 120)
+      for _, e in ipairs(world.events) do if e.carA and e.carB and t > 0.5 then hits = hits + 1 end end
+      local vx, vy = me.body:getLinearVelocity()
+      local lat = (vx * lx + vy * ly) / M
+      if lastLat and t > 0.5 then
+        jerk = jerk + math.abs(lat - lastLat)
+        peak = math.max(peak, math.abs(lat - lastLat))
+      end
+      lastLat = lat
+      t = t + 1 / 120
+    end
+    race:destroy()
+    return jerk / (seconds - 0.5), peak, hits
+  end
+
+  h.it("a rival leaning on us rubs rather than hammers", function()
+    local jerk, peak, hits = rub(2)
+    print(string.format("        rubbing: %.2f m/s of shove a second, worst step %.3f m/s, %d hits", jerk, peak, hits))
+    -- Putting the rival where its packets say every step gave 10.2, 0.60 and 64.
+    h.assertTrue(jerk < 5, "shoved about")
+    h.assertTrue(peak < 0.5, "jolted")
+    h.assertTrue(hits < 40, "hammered")
+  end)
+
   h.it("a remote car shows what its driver is doing", function()
     local track = Track.new(catalog.builtin()[1].def)
     local state = { x = 0, y = 0, a = 0, vx = 0, vy = 0, steer = 0, rpm = 4000, throttle = 1, brake = 0, gear = 2,
@@ -552,7 +611,7 @@ h.describe("network", function()
     age = 3
     for _ = 1, 60 do race:step(1 / 120) end
     local vx = peer.body:getLinearVelocity()
-    h.assertEq(vx, 0, "it isn't still doing their last speed")
+    h.assertNear(vx, 0, 1, "it isn't still doing their last speed")
     h.assertNear(peer.curX, state.x, 1, "or carried off down the road")
     race:destroy()
   end)
