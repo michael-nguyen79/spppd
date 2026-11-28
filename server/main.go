@@ -89,6 +89,7 @@ type Room struct {
 	FillBy time.Time            // when a relay-made room stops taking drivers; zero while it has one
 	Race   MatchRace            // the race the relay picked
 	Votes  map[int]map[int]bool // target seat -> the seats voting it out
+	Picks  map[int]string       // seat -> the track that driver wants, in a relay-made room
 }
 
 func (room *Room) members() []*Client {
@@ -387,6 +388,8 @@ func (r *Relay) Handle(data []byte, addr *net.UDPAddr) {
 		r.lock(client.Room)
 	case "kick":
 		r.vote(client, parts)
+	case "pick":
+		r.pick(client, parts)
 	case "host", "join", "back", "queue":
 		// The answer may have been lost, so repeat it.
 		r.tell(client)
@@ -742,6 +745,10 @@ func (r *Relay) remove(client *Client) {
 	room := client.Room
 	r.forget(client)
 	room.dropVotes(client.Slot)
+	if room.Picks[client.Slot] != "" {
+		delete(room.Picks, client.Slot)
+		r.settleTrack(room)
+	}
 	if client.Slot == 1 && !room.Locked && room.Kind == "" {
 		r.closeRoom(room, "The host left the room")
 		return

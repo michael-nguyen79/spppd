@@ -191,6 +191,8 @@ end
 -- The relay's race in a room it made: event|match|KIND|TRACK|LAPS|TIME|STARTIN|
 -- ONLINE|VOTES, given here without "event|match|". STARTIN is whole seconds until
 -- the room stops filling, or -1 while it has one driver. VOTES is seat:count,...
+-- A relay with track picks adds PICKS (seat:track,...) and OPEN (1 while they
+-- can still change the track).
 function network.unpackMatch(rest)
   local f = split(rest)
   if #f < 7 then return nil end
@@ -199,9 +201,12 @@ function network.unpackMatch(rest)
   if not kind or not track or not laps or not time or not startIn or not online then return nil end
   local votes = {}
   for seat, count in f[7]:gmatch("(%d+):(%d+)") do votes[tonumber(seat)] = tonumber(count) end
+  local picks = {}
+  for seat, id in (f[8] or ""):gmatch("(%d+):([%w_]+)") do picks[tonumber(seat)] = id end
   return {
     kind = kind, track = track, laps = math.max(config.LAPS_MIN, math.min(config.LAPS_MAX, math.floor(laps))),
     time = time, startIn = startIn, online = math.max(0, math.floor(online)), votes = votes,
+    picks = picks, canPick = f[9] ~= nil, open = f[9] == "1",
   }
 end
 
@@ -413,6 +418,36 @@ function network.startRace()
   send("event|lock|")
   beginRound(1)
   publish()
+end
+
+-- Track picks in a quick match. The relay races the track most of the room
+-- picked, and stops taking picks a few seconds before the start so every game
+-- has the same one. The pick is kept for the next quick match too.
+local PICK_CLOSE = 3  -- seconds, as the relay's pickClose
+
+function network.picksOpen()
+  local match = network.match
+  if not match or not match.canPick or not match.open or network.status ~= "lobby" then return false end
+  return not match.startAt or match.startAt - now() > PICK_CLOSE
+end
+
+-- `id` is a built-in track's name, or nil for any.
+function network.pickTrack(id)
+  network.myPick = id
+  if network.picksOpen() then send("event|pick|" .. (id or "any") .. "|") end
+end
+
+-- How many in the room picked each track, by name.
+function network.pickCounts()
+  local counts = {}
+  for _, id in pairs(network.match and network.match.picks or {}) do counts[id] = (counts[id] or 0) + 1 end
+  return counts
+end
+
+-- Until the relay says it has this game's pick, it's asked again.
+local function pickPending()
+  local match = network.match
+  return match and network.slot and network.picksOpen() and match.picks[network.slot] ~= network.myPick
 end
 
 -- A quick match with three or more drivers can vote one out. Two votes do it.
@@ -949,6 +984,7 @@ local function tick()
     return
   end
   send(network.packHello(myHello()))
+  if pickPending() then send("event|pick|" .. (network.myPick or "any") .. "|") end
   local kicking = network.kicking
   if kicking then
     if now() - kicking.since > KICK_LIMIT then

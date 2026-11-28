@@ -209,6 +209,13 @@ h.describe("network", function()
     h.assertTrue(alone and alone.startIn == -1 and next(alone.votes) == nil and alone.laps == 20, "alone, clamped")
     h.assertTrue(network.unpackMatch("quick|oasis|2|dusk|15|12||ranked things|9") ~= nil, "fields added later")
     h.assertEq(network.unpackMatch("quick|oasis|2|dusk|15"), nil, "but not one short")
+    local old = network.unpackMatch("quick|oasis|2|dusk|15|12|")
+    h.assertTrue(not old.canPick, "a relay from before picks offers none")
+    local picked = network.unpackMatch("quick|boat|5|dusk|15|12||1:boat,3:touge|1")
+    h.assertTrue(picked.canPick and picked.open)
+    h.assertEq(picked.picks[1], "boat")
+    h.assertEq(picked.picks[3], "touge")
+    h.assertTrue(not network.unpackMatch("quick|boat|5|dusk|15|12||1:boat|0").open, "closed")
     h.assertEq(network.unpackMatch("quick|../x|2|dusk|15|1|"), nil, "or a track that isn't a name")
   end)
 
@@ -402,6 +409,25 @@ h.describe("network", function()
     h.assertTrue(not labels(menu.onlineRows())["START RACE"].disabled, "and can once they do")
     network.peers, network.slot, network.leader = {}, nil, nil
     network.status = "idle"
+  end)
+
+  h.it("the quick match wait has a TRACK row once the relay takes picks, and it stays put", function()
+    local menu = require("src.menu")
+    local saved = { network.status, network.role, network.match, network.myPick }
+    network.status, network.role = "lobby", "queue"
+    network.match = network.unpackMatch("quick|oasis|2|dusk|-1|3|")
+    local labels = {}
+    for i, row in ipairs(menu.onlineRows()) do labels[i] = row.label end
+    h.assertEq(table.concat(labels, ","), "CANCEL,BACK", "an older relay")
+    network.match = network.unpackMatch("quick|oasis|2|dusk|-1|3||1:boat|1")
+    local rows = menu.onlineRows()
+    h.assertEq(rows[2].label, "TRACK")
+    h.assertTrue(not rows[2].disabled)
+    h.assertEq(rows[2].value(), "ANY")
+    network.match = network.unpackMatch("quick|oasis|2|dusk|-1|3||1:boat|0")
+    rows = menu.onlineRows()
+    h.assertTrue(rows[2].label == "TRACK" and rows[2].disabled, "greyed, not gone, once picks close")
+    network.status, network.role, network.match, network.myPick = saved[1], saved[2], saved[3], saved[4]
   end)
 
   h.it("quick match is one press, with the handling and gearbox that count online", function()
@@ -1008,6 +1034,26 @@ h.describe("network", function()
   end)
 
   -- Last: it leaves this address unable to queue for two minutes.
+  h.it("a driver waiting alone picks the quick match's track, and it carries on", function()
+    local host, port = relayAddress()
+    if not host then return end
+    local c = queueUp(host, port, 1)
+    local a = c[1]
+    h.assertTrue(pump(c, 2, function() return a.match and a.match.canPick end), "the relay takes picks")
+    h.assertTrue(a.picksOpen())
+    local other = a.match.track == "touge" and "oasis" or "touge"
+    a.pickTrack(other)
+    h.assertTrue(pump(c, 2, function() return a.match.track == other end), "the race moves to the pick")
+    h.assertEq(a.match.picks[a.slot], other)
+    h.assertEq(a.pickCounts()[other], 1)
+    h.assertEq(a.setup.title, catalog.find(other).title, "and the leader's setup with it")
+    a.findAnother()
+    h.assertTrue(pump(c, 2, function() return a.match and a.match.track == other end), "the pick goes along")
+    a.pickTrack(nil)
+    h.assertTrue(pump(c, 2, function() return a.match.picks[a.slot] == nil end), "ANY takes it back")
+    a.disconnect()
+  end)
+
   h.it("two votes remove a driver from a quick match, and everyone hears them coming", function()
     local host, port = relayAddress()
     if not host then return end
