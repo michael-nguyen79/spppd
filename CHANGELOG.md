@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.1.0 (unreleased)
+## 4.1.0 (2026-11-28)
 
 Races 4.0 online. The track vote and START NOW need the updated server; on an older
 one those rows don't show. An older game shows SMILEY and APEX as a HOT HATCH. The

@@ -1,6 +1,6 @@
 # SPPPD Architecture
 
-This describes the code as it stands at version 4.1.0 (unreleased). It explains how
+This describes the code as it stands at version 4.1.0. It explains how
 the game works and nothing else. `ROADMAP.md` holds what's agreed but not built.
 
 Numbers in the tables were measured from the code at `c88f172` (version 2.1.0) unless
