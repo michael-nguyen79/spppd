@@ -13,4 +13,6 @@ return {
   baja_beast = { speed = 274.7, accel = 4.11, brake = 34.9, handling = 0.79, tires = 1.049 },
   open_wheeler = { speed = 337.7, accel = 4.06, brake = 30.6, handling = 0.841, tires = 1.235 },
   formula_kid = { speed = 227.7, accel = 3.7, brake = 30.9, handling = 0.898, tires = 1.254 },
+  smiley = { speed = 252.3, accel = 4.39, brake = 31.8, handling = 1.032, tires = 1.215 },
+  apex = { speed = 301.6, accel = 4.04, brake = 31.4, handling = 0.951, tires = 1.158 },
 }

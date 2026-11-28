@@ -612,10 +612,13 @@ end.
 | 11 | BAJA BEAST | truck | AWD | 2900 | 466 | 880 | 8 | 415 | 8, supercharged | 210 |
 | 12 | OPEN WHEELER | formula | RWD | 920 | 502 | 470 | 8 | 337 | 6 race, 1 turbo | 120 |
 | 13 | FORMULA KID | formula | RWD | 640 | 154 | 250 | 6 | 223 | 4 race, 1 turbo | 90 |
+| 14 | SMILEY | roadster | RWD | 960 | 150 | 234 | 6 | 278 | 4 | 90 |
+| 15 | APEX | rotary | RWD | 1280 | 290 | 400 | 5 | 344 | 2 rotors, 2 sequential turbos | 140 |
 
 "Gearing limit" is redline in top gear. Drag stops most cars before that, and BAJA
-BEAST well before it. `cylinders`, `turbos`, `supercharged` and `raceExhaust` change
-the sound and nothing else. `motor` does change the physics.
+BEAST well before it. `cylinders`, `turbos`, `supercharged`, `raceExhaust`, `rotary` and
+`sequential` change the sound and nothing else. A `rotary` car's `cylinders` are its
+rotors, and `sequential` turbos are heard one alone, then both. `motor` does change the physics.
 
 ### Car stats
 

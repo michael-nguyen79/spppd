@@ -403,6 +403,16 @@ the same car at the same rpm. `[` and `]` change car.
    D minor, 112 BPM), SUNDAY CUP (bouncy, C major, swung, 140 BPM). The user liked all
    three in the menu. Still open: do they sit right under the menu clicks, and on a
    phone? `LEVEL` in `src/music.lua` sets the volume.
+11. **APEX, takes to pick.** The bench opens on APEX. `R` steps through three rotary
+   takes and `U` through three blow-offs, and the header says which is on. Rotary: A is
+   a street engine, smooth and buzzy; B a bridge port, with a lumpy brap-brap idle and
+   pops on a lift; C a race port, higher, harder and popping. Try `Z` for the idle, `A`
+   for the sweep (the second turbo comes in at 55% of the revs, and the small one's note
+   dips as it does) and `C` for the lift. Blow-off: A a bright psssh, B the compressor
+   chopping the air with no valve, stu-tu-tu, C a short psssh then the flutter. All
+   three blow-offs are matched to the turbo blow-off's level and kept under 7% above
+   4 kHz. The game plays B and C until one of each is picked; then the others go,
+   with `ROTARY_TAKES`, `VENT_TAKES` and the bench keys.
 
 ## Measuring again
 

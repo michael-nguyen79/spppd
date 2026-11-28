@@ -189,6 +189,11 @@ local TURBOS = {
   [4] = { size = 0.8, level = 1.3, spoolUp = 1.2, ventLevel = 1.25, ventPitch = 0.78, boost = 0.75, hiss = 0.42 },
 }
 local RACE_SPOOL = 5  -- a race engine's turbo is kept spinning for it
+-- Sequential turbos: the small one alone low down, then the pair past SEQUENTIAL_FROM
+-- of the redline. As the second opens the first's pressure dips for a moment, and its
+-- note with it, by HANDOVER_DIP, coming back at HANDOVER_FADE a second.
+local SEQUENTIAL_FROM = 0.55
+local HANDOVER_DIP, HANDOVER_FADE = 0.12, 3
 
 -- Boost drives whatever already feeds the engine harder, so each kind of car sounds
 -- like itself under it. Only a car with nothing else to drive hears the gas.
@@ -658,7 +663,8 @@ end
 -- bass heavier as the pipes get bigger. A V8 is the middle of the range, and
 -- comes out as it always has. A race engine ignores all that: dead even firing
 -- through short pipes, so a V6 at 12,000 rpm is a smooth, high wail.
-function audio.voice(cylinders, race)
+function audio.voice(cylinders, race, rotary)
+  if rotary then return audio.rotaryVoice(cylinders, rotary) end
   local rough = race and 0.02 or math.min(1, (cylinders - 3) / 13)
   local firing, levels = V8_FIRING, V8_LEVEL
   if race or cylinders ~= 8 then
@@ -689,6 +695,57 @@ function audio.voice(cylinders, race)
     rasp = race and 0.25 or 0.3 + rough * 0.5,
     presence = race and 0.25 or 1,
     level = race and 0.66 or 1,  -- all of a race engine reaches a phone, so it needs less
+  }
+end
+
+-- A rotary has no valves: each rotor fires once every turn of the shaft, through a
+-- port that stays open for about three quarters of it. So the pulses come twice as
+-- often per rotor as a piston's, dead even, and each one is a long burst with a
+-- hard edge: a buzz more than a beat. Takes, until one is picked by ear:
+--   a  a street engine, smooth and buzzy
+--   b  a bridge port: a lumpy brap-brap idle and pops on a lift
+--   c  a peripheral race port: high, hard and screaming, and it pops too
+local ROTARY_TAKES = {
+  a = { rpms = { 1500, 4000, 7000 }, idleAt = 850, pipes = { 0.3, 0.9, 0.8, 0.42 }, pipeScale = 1.2,
+    noise = 0.35, burst = 0.0042, drive = 0.95, rasp = 0.6, presence = 1, gain = 1, level = 1 },
+  b = { rpms = { 1500, 4000, 7000 }, idleAt = 1250, pipes = { 0.34, 0.95, 0.85, 0.5 }, pipeScale = 1.15,
+    noise = 0.45, burst = 0.0048, drive = 1.1, rasp = 0.72, presence = 1, gain = 1, level = 1,
+    brap = true, pops = 0.06 },
+  c = { rpms = { 2500, 5500, 9000 }, idleAt = 1700, pipes = { 0.16, 0.72, 0.95, 0.7 }, pipeScale = 1.6,
+    noise = 0.3, burst = 0.0034, drive = 0.85, rasp = 0.5, presence = 0.6, gain = 1.5, level = 0.8,
+    brap = true, pops = 0.08 },
+}
+audio.ROTARY_TAKES = { "a", "b", "c" }
+audio.rotaryTake = "b"
+
+function audio.rotaryVoice(rotors, take)
+  local t = ROTARY_TAKES[take] or ROTARY_TAKES.a
+  local firing, levels = {}, {}
+  -- Two turns of the shaft, as a piston engine's cycle is, so the loops fit the same.
+  for i = 1, rotors * 2 do
+    firing[i] = (i - 0.9) / (rotors * 2)
+    levels[i] = 1 - ((i - 1) % rotors) * 0.06  -- the rotors aren't quite a matched pair
+  end
+  return {
+    key = rotors .. "rotary" .. take,
+    cylinders = rotors,
+    rotary = true,
+    rpms = t.rpms,
+    idleAt = t.idleAt,
+    firing = firing,
+    levels = levels,
+    pipes = t.pipes,
+    pipeScale = t.pipeScale,
+    noise = t.noise,
+    burst = t.burst,
+    charge = 0.85,
+    drive = t.drive,
+    gain = t.gain,
+    rasp = t.rasp,
+    presence = t.presence,
+    level = t.level,
+    brap = t.brap,
+    pops = t.pops,
   }
 end
 
@@ -836,12 +893,30 @@ function audio.engineData(voice, rpm, mode)
   local firing, exhaust = newFiring(voice), newExhaust(tilted, voice, voice.rasp * (0.4 + height))
   local drive = (overrun and 0.35) or (limiter and 1) or (idle and 0.3) or (0.3 + rpm / 20000) * voice.drive
   local gain = (overrun and 0.5 or idle and 0.62 or 0.72) * voice.gain
-  local shot, cylinders = 0, voice.cylinders
+  local shot, pulses = 0, #voice.firing
+  -- A bridge port's idle: a run of good firings, then a few that barely catch, so it
+  -- chops along at a handful of times a second instead of ticking over.
+  local run, gap = 0, 0
+  local function brap(level)
+    if gap > 0 then
+      gap = gap - 1
+      return level * 0.08
+    end
+    if run <= 0 then run = 3 + math.floor(rng:random() * 4) end
+    run = run - 1
+    if run == 0 then gap = 1 + math.floor(rng:random() * 3) end
+    return level * (0.8 + rng:random() * 0.2)
+  end
   local function strength(level)
     shot = shot + 1
-    if limiter then return (shot - 1) % (cylinders * 2) < cylinders and level or 0 end
-    if idle then return level * (0.5 + rng:random() * 0.35) end
+    if limiter then return (shot - 1) % (pulses * 2) < pulses and level or 0 end
+    if idle then
+      if voice.brap then return brap(level) end
+      return level * (0.5 + rng:random() * 0.35)
+    end
     if not overrun then return level end
+    -- Fuel left over lights in the pipe: a pop now and then.
+    if voice.pops and rng:random() < voice.pops then return level * 0.7 end
     return rng:random() < 0.3 and 0 or level * 0.28
   end
   -- A shelf from about 300 Hz, after the saturation so it brightens without adding
@@ -929,6 +1004,68 @@ function MODELLED.blowoff()
   end)
 end
 
+-- APEX's own lift-off, as takes until one is picked by ear:
+--   a  a valve venting to the air: a sharp, bright psssh that sighs away
+--   b  no valve at all: the compressor stalls and chops the air, stu-tu-tu-tu
+--   c  both: a short psssh, then the flutter under it
+local VENT_TAKES = {
+  a = { hiss = 1, hissDecay = 3.2, flutter = 0, seconds = 0.7 },
+  b = { hiss = 0.18, hissDecay = 6, flutter = 1, seconds = 0.6 },
+  c = { hiss = 0.75, hissDecay = 7, flutter = 0.8, seconds = 0.7 },
+}
+audio.VENT_TAKES = { "a", "b", "c" }
+audio.ventTake = "c"
+
+local VENT_RMS = 0.078  -- -22 dBFS, the turbo blow-off's own level, so takes match it
+
+local function seqVent(take)
+  local t = VENT_TAKES[take]
+  local rng = love.math.newRandomGenerator(67)
+  local hissLow, hissBand, puffLow, puffBand, soft = 0, 0, 0, 0, 0
+  local phase, last = 0, 0
+  local data = soundData(t.seconds, function(at)
+    local white = rng:random() * 2 - 1
+    -- The hiss: a band that starts bright and sweeps down as it empties, softened
+    -- after, because a hard top on it is the "strident" the gas once was.
+    local cutoff = 0.08 + 0.2 * math.exp(-at * 4)
+    hissLow = hissLow + cutoff * hissBand
+    hissBand = hissBand + cutoff * (white - hissLow - hissBand * 0.6)
+    soft = soft + (hissBand - soft) * 0.45
+    local hiss = soft * math.min(1, at / 0.006) * math.exp(-at * t.hissDecay) * t.hiss
+    -- The flutter: puffs of low air, quick at first and slowing as the pressure goes.
+    local rate = 22 * math.exp(-at * 1.6) + 7
+    phase = phase + rate / RATE
+    local cycle = phase % 1
+    if cycle < last then cycle = 0 end
+    last = cycle
+    local gate = math.exp(-cycle * 9)
+    puffLow = puffLow + 0.05 * puffBand
+    puffBand = puffBand + 0.05 * (white - puffLow - puffBand * 0.9)
+    local flutter = puffBand * gate * math.exp(-at * 3.4) * t.flutter * 2.6
+    return (hiss + flutter) * 0.5 * math.min(1, at / 0.004, (t.seconds - at) / 0.1)
+  end)
+  local n, sum, peak = data:getSampleCount(), 0, 0
+  for i = 0, n - 1 do
+    local v = data:getSample(i)
+    sum, peak = sum + v * v, math.max(peak, math.abs(v))
+  end
+  local gain = math.min(VENT_RMS / math.sqrt(sum / n), 0.85 / peak)
+  for i = 0, n - 1 do data:setSample(i, math.max(-1, math.min(1, data:getSample(i) * gain))) end
+  return data
+end
+for _, take in ipairs(audio.VENT_TAKES) do
+  MODELLED["vent" .. take] = function() return seqVent(take) end
+end
+
+-- The shots every game loads.
+local SHOT_NAMES = { "beep", "go", "click", "select", "shift", "lap", "blowoff", "finish" }
+for _, take in ipairs(audio.VENT_TAKES) do SHOT_NAMES[#SHOT_NAMES + 1] = "vent" .. take end
+
+-- Which blow-off this car plays.
+function audio.blowoffName(spec)
+  return spec.sequential and "vent" .. audio.ventTake or "blowoff"
+end
+
 -- A crash, at one of the sizes in CRASHES. A crack of bare noise at the instant of
 -- contact, a thump that sags, and sfxr-style stepped noise that coarsens as it dies,
 -- exciting a little dead metal. The big ones shed a few bits after the hit.
@@ -1000,21 +1137,30 @@ function audio.jobs()
     list[#list + 1] = { name = name, render = render, args = { ... } }
   end
   local voices, turbos = {}, {}
+  local function addVoice(voice)
+    if voices[voice.key] then return end
+    voices[voice.key] = true
+    local name = "engine" .. voice.key
+    for i, rpm in ipairs(voice.rpms) do add(name .. "_" .. i, audio.engineData, voice, rpm) end
+    add(name .. "_overrun", audio.engineData, voice, voice.rpms[2], "overrun")
+    add(name .. "_idle", audio.engineData, voice, voice.idleAt, "idle")
+    add(name .. "_limiter", audio.engineData, voice, voice.rpms[#voice.rpms], "limiter")
+  end
+  local function addTurbo(count)
+    if turbos[count] then return end
+    turbos[count] = true
+    add("turbo" .. count, audio.turboData, count)
+    add("turboboost" .. count, audio.turboBoostData, count)
+  end
   for _, spec in ipairs(garage) do
     local voice = audio.voiceOf(spec)
-    if voice and not voices[voice.key] then
-      voices[voice.key] = true
-      local name = "engine" .. voice.key
-      for i, rpm in ipairs(voice.rpms) do add(name .. "_" .. i, audio.engineData, voice, rpm) end
-      add(name .. "_overrun", audio.engineData, voice, voice.rpms[2], "overrun")
-      add(name .. "_idle", audio.engineData, voice, voice.idleAt, "idle")
-      add(name .. "_limiter", audio.engineData, voice, voice.rpms[#voice.rpms], "limiter")
+    if voice then addVoice(voice) end
+    -- Until a take is picked, every take is there to switch between.
+    if spec.rotary then
+      for _, take in ipairs(audio.ROTARY_TAKES) do addVoice(audio.voice(spec.cylinders, false, take)) end
     end
-    if TURBOS[spec.turbos] and not turbos[spec.turbos] then
-      turbos[spec.turbos] = true
-      add("turbo" .. spec.turbos, audio.turboData, spec.turbos)
-      add("turboboost" .. spec.turbos, audio.turboBoostData, spec.turbos)
-    end
+    if TURBOS[spec.turbos] then addTurbo(spec.turbos) end
+    if spec.sequential then addTurbo(1) end  -- the small one, alone low down
   end
   add("scrub", audio.scrubData)
   add("squeal", audio.squealData)
@@ -1027,9 +1173,7 @@ function audio.jobs()
   add("flame", audio.flameData)
   add("blower", audio.blowerData)
   add("motor", audio.motorData)
-  for _, name in ipairs({ "beep", "go", "click", "select", "shift", "lap", "blowoff", "finish" }) do
-    add(name, audio.shotData, name)
-  end
+  for _, name in ipairs(SHOT_NAMES) do add(name, audio.shotData, name) end
   add("startup", audio.startupData)
   for size = 0, #IMPACT_TIERS do
     local name = size == 0 and "scrape" or "impact" .. size
@@ -1140,9 +1284,17 @@ function audio.load()
     for _, spec in ipairs(garage) do
       local voice = audio.voiceOf(spec)
       if voice and not audio.engines[voice.key] then audio.engines[voice.key] = engineLoops(voice) end
-      if TURBOS[spec.turbos] and not audio.turbos[spec.turbos] then
-        audio.turbos[spec.turbos] = loop("turbo" .. spec.turbos)
-        audio.turboBoosts[spec.turbos] = loop("turboboost" .. spec.turbos)
+      if spec.rotary then
+        for _, take in ipairs(audio.ROTARY_TAKES) do
+          local v = audio.voice(spec.cylinders, false, take)
+          if not audio.engines[v.key] then audio.engines[v.key] = engineLoops(v) end
+        end
+      end
+      for _, count in ipairs({ spec.turbos, spec.sequential and 1 or nil }) do
+        if TURBOS[count] and not audio.turbos[count] then
+          audio.turbos[count] = loop("turbo" .. count)
+          audio.turboBoosts[count] = loop("turboboost" .. count)
+        end
       end
     end
     audio.blower = loop("blower")
@@ -1150,9 +1302,7 @@ function audio.load()
     audio.motor = looping(motor)
     audio.rivalMotor = looping(motor)
     audio.shots = {}
-    for _, name in ipairs({ "beep", "go", "click", "select", "shift", "lap", "blowoff", "finish" }) do
-      audio.shots[name] = shot(name)
-    end
+    for _, name in ipairs(SHOT_NAMES) do audio.shots[name] = shot(name) end
     audio.shots.startup = shot("startup")
     -- impacts[0] is the graze, then the sizes of crash. Each size can overlap itself.
     audio.impacts = {}
@@ -1310,6 +1460,11 @@ function audio.turboPitch(spool)
   return 0.72 + spool * 0.38
 end
 
+-- The small turbo of a sequential pair, dipping as the second one opens.
+function audio.sequentialPitch(spool, handover)
+  return audio.turboPitch(spool) * (1 - HANDOVER_DIP * (handover or 0))
+end
+
 -- Geared to the crank, so it climbs with the revs. That climb is half of the sound.
 function audio.blowerPitch(revs)
   return 0.35 + revs * 1.3
@@ -1364,18 +1519,28 @@ end
 -- The voice a car's engine uses, or nil for an electric car: no cylinders.
 function audio.voiceOf(spec)
   if spec.cylinders == 0 then return nil end
-  local key = spec.cylinders .. (spec.raceExhaust and "race" or "")
-  voices[key] = voices[key] or audio.voice(spec.cylinders, spec.raceExhaust)
+  local rotary = spec.rotary and audio.rotaryTake
+  local key = spec.cylinders .. (rotary and "rotary" .. rotary or spec.raceExhaust and "race" or "")
+  voices[key] = voices[key] or audio.voice(spec.cylinders, spec.raceExhaust, rotary)
   return voices[key]
 end
 
 -- How loud each part of a car's engine should be.
-function audio.engineMix(spec, revs, load, spool, boost)
+-- spool2 is a sequential car's second turbo, which the pair's loop follows.
+function audio.engineMix(spec, revs, load, spool, boost, spool2)
   boost = boost or 0
   local electric = spec.cylinders == 0
   local turbo = TURBOS[spec.turbos]
+  local primary = 0
+  if spec.sequential then
+    spool2 = spool2 or 0
+    -- The small turbo is heard alone until the second takes over, and under boost.
+    primary = spool ^ 2 * 0.3 * TURBOS[1].level * (1 - spool2) * (1 - boost)
+    spool = spool2
+  end
   local forced = turbo and spool ^ 2 * 0.3 * turbo.level or 0
   return {
+    turboPrimary = primary,
     exhaust = electric and 0 or 0.34 + revs * 0.34,
     idle = electric and 0 or IDLE_LEVEL,
     limiter = electric and 0 or 0.39 + revs * 0.39,
@@ -1539,14 +1704,20 @@ local function updateTurbo(ch, dt, model, spec, revs)
     return
   end
   local onPower = model.throttle > 0.4 and model.shiftTimer == 0
-  local spoolUp = spec.raceExhaust and RACE_SPOOL or turbo.spoolUp
+  local spoolUp = spec.raceExhaust and RACE_SPOOL or spec.sequential and TURBOS[1].spoolUp or turbo.spoolUp
   local vented
   ch.spool, vented = audio.spoolStep(ch.spool, onPower, revs, dt, spoolUp)
+  ch.handover = math.max(0, (ch.handover or 0) - HANDOVER_FADE * dt)
+  if spec.sequential then
+    local before = ch.spool2 or 0
+    ch.spool2 = audio.spoolStep(before, onPower and revs >= SEQUENTIAL_FROM, (revs - SEQUENTIAL_FROM) * 3, dt, turbo.spoolUp)
+    if before < 0.05 and ch.spool2 >= 0.05 and ch.spool > 0.5 then ch.handover = 1 end
+  end
   if vented then
     if not spec.raceExhaust then
-      audio.play("blowoff", audio.blowoffVolume(ch.spool) * turbo.ventLevel, audio.variedPitch() * turbo.ventPitch)
+      audio.play(audio.blowoffName(spec), audio.blowoffVolume(ch.spool) * turbo.ventLevel, audio.variedPitch() * turbo.ventPitch)
     end
-    ch.spool = 0
+    ch.spool, ch.spool2 = 0, 0
   end
 end
 
@@ -1557,10 +1728,10 @@ local function updateEngineLayers(ch, dt, model, spec, revs, load)
   -- The bottle shutting off dumps the pressure, like lifting off does.
   local turbo = TURBOS[spec.turbos]
   if turbo and ch.boosting and not boosting and not spec.raceExhaust and ch.spool >= BLOWOFF_SPOOL then
-    audio.play("blowoff", audio.blowoffVolume(1) * turbo.ventLevel, audio.variedPitch() * turbo.ventPitch)
+    audio.play(audio.blowoffName(spec), audio.blowoffVolume(1) * turbo.ventLevel, audio.variedPitch() * turbo.ventPitch)
   end
   ch.boosting = boosting
-  local mix = audio.engineMix(spec, revs, load, ch.spool, ch.boost)
+  local mix = audio.engineMix(spec, revs, load, ch.spool, ch.boost, ch.spool2)
   ch.duck = math.max(0, ch.duck - DUCK_RECOVERY * dt)
   mix.exhaust = mix.exhaust * (1 - ch.duck)
   if audio.boostKind(spec) == "turbo" then mix.exhaust = mix.exhaust * (1 - TURBO_BOOST_DUCK * ch.boost) end
@@ -1570,8 +1741,14 @@ local function updateEngineLayers(ch, dt, model, spec, revs, load)
   local lift = audio.boostPitch(spec, ch.boost)
   if whistle then
     -- Boost is full pressure, whatever the turbo has built by itself.
-    whistle:setPitch(audio.turboPitch(math.max(ch.spool, ch.boost)) * lift)
+    local pressure = spec.sequential and (ch.spool2 or 0) or ch.spool
+    whistle:setPitch(audio.turboPitch(math.max(pressure, ch.boost)) * lift)
     fadeCh(ch, whistle, mix.turbo, dt, 10)
+  end
+  local small = spec.sequential and ch.turbos[1]
+  if small then
+    small:setPitch(audio.sequentialPitch(ch.spool, ch.handover) * lift)
+    fadeCh(ch, small, mix.turboPrimary, dt, 10)
   end
   local tank = model.boostTank / spec.boostTime
   for turbos, source in pairs(ch.turboBoosts) do
@@ -1676,6 +1853,7 @@ function audio.silence()
   end)
   for _, ch in ipairs(channels) do
     ch.spool, ch.duck, ch.boost, ch.boosting = 0, 0, 0, false
+    ch.spool2, ch.handover = 0, 0
   end
 end
 

@@ -12,7 +12,7 @@ Its website, with downloads, the changelog and a blog, is
 
 Race the AI, set time trials, play in freestyle's lot of cones and containers or
 cruise any circuit with no clock, build your own tracks, or race up to three
-friends online. There are 13 cars, 10 tracks and four times of day.
+friends online. There are 15 cars, 10 tracks and four times of day.
 
 ## Controls
 
@@ -94,6 +94,8 @@ phone, BUTTON LIST shows the touch controls.
 | BAJA BEAST | Supercharged 8-cyl | AWD | 466 kW (625 hp) | 2900 kg | 3.9 s | 15.1 s | 276 km/h |
 | OPEN WHEELER | Turbo 6-cyl | RWD | 502 kW (673 hp) | 920 kg | 3.1 s | 6.5 s | 338 km/h |
 | FORMULA KID | Turbo 4-cyl | RWD | 154 kW (206 hp) | 640 kg | 3.0 s | 11.5 s | 228 km/h |
+| SMILEY | 4-cyl | RWD | 150 kW (201 hp) | 960 kg | 4.1 s | 16.9 s | 252 km/h |
+| APEX | Twin-turbo rotary | RWD | 290 kW (389 hp) | 1280 kg | 3.4 s | 11.3 s | 301 km/h |
 
 The times and speeds come from the game's own physics on Arcade handling: full throttle
 from a standstill, without boost. A good launch at the lights takes about half a second
@@ -102,7 +104,8 @@ Up to 100 km/h every car is limited by its tyres, not its engine, so all-wheel d
 weight over the driven wheels count most. Power shows after that: OPEN WHEELER is only
 mid-pack to 100 km/h, but with the best power to weight here it's among the quickest to 200.
 Raw numbers aren't the whole story: corners decide most laps, and TOFU RUNNER and 4WD
-MONSTER corner harder than MUSCLE MONSTER or BIG BULL.
+MONSTER corner harder than MUSCLE MONSTER or BIG BULL. SMILEY gives TOFU RUNNER the
+straights and takes them back in the corners.
 
 ## Desktop and phone
 

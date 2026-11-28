@@ -1,0 +1,32 @@
+local base = require("src.entities.vehicles.base")
+
+-- A small open two-seater: lighter than TOFU RUNNER and a little down on power,
+-- but balanced and quick to turn, so it gives the straights back in the corners.
+return base.define({
+  id = "smiley",
+  name = "SMILEY",
+  blurb = "A tiny open two-seater. Light, balanced, always grinning.",
+  bodyStyle = "roadster",
+  color = { 0.78, 0.07, 0.1 },
+  mass = 960,
+  weightFront = 0.5,
+  cgHeight = 0.46,
+  wheelbase = 2.27,
+  track = 1.41,
+  length = 4.1,
+  width = 1.68,
+  rollBalance = 0.56,
+  grip = 1.32,
+  peakSlip = 0.14,
+  driftHold = 3.4,
+  looseDrag = 0.85,
+  cylinders = 4,
+  peakTorque = 234,
+  redline = 7500,
+  gears = { 3.6, 2.2, 1.6, 1.25, 1.0, 0.82 },
+  finalDrive = 4.1,
+  dragArea = 0.58,
+  brakeG = 1.32,
+  handbrakeForce = 6800,
+  boostPower = 90000,
+})

@@ -367,6 +367,14 @@ h.describe("audio", function()
         seen[voice.key] = true
         list[#list + 1] = voice
       end
+      -- Every take, until one is picked.
+      for _, take in ipairs(spec.rotary and audio.ROTARY_TAKES or {}) do
+        local v = audio.voice(spec.cylinders, false, take)
+        if not seen[v.key] then
+          seen[v.key] = true
+          list[#list + 1] = v
+        end
+      end
     end
     return list
   end
@@ -426,10 +434,36 @@ h.describe("audio", function()
 
   h.it("every car has an engine the sound can play", function()
     for _, spec in ipairs(garage) do
-      h.assertTrue(spec.cylinders == 0 or spec.cylinders >= 3, spec.name .. " cylinders")
+      h.assertTrue(spec.cylinders == 0 or spec.cylinders >= 3 or spec.rotary and spec.cylinders >= 2, spec.name .. " cylinders")
       h.assertTrue(spec.turbos == 0 or spec.turbos == 1 or spec.turbos == 2 or spec.turbos == 4, spec.name .. " turbos")
       if spec.cylinders == 0 then h.assertEq(spec.turbos, 0, spec.name .. " has nothing to turbocharge") end
     end
+  end)
+
+  h.it("a rotary fires evenly, twice a cycle a rotor, in a voice of its own", function()
+    local apex = garage.byId("apex")
+    local voice = audio.voiceOf(apex)
+    h.assertTrue(voice.rotary, "APEX has a rotary voice")
+    h.assertEq(#voice.firing, apex.cylinders * 2)
+    for i = 2, #voice.firing do
+      h.assertNear(voice.firing[i] - voice.firing[i - 1], 1 / #voice.firing, 1e-9, "even firing")
+    end
+    for _, spec in ipairs(garage) do
+      local other = spec ~= apex and audio.voiceOf(spec)
+      if other then h.assertTrue(other.key ~= voice.key, spec.name .. " shares APEX's voice") end
+    end
+  end)
+
+  h.it("sequential turbos: the small one alone, then the pair takes over", function()
+    local apex = garage.byId("apex")
+    local low = audio.engineMix(apex, 0.4, 1, 1, 0, 0)
+    h.assertTrue(low.turboPrimary > 0 and low.turbo == 0, "only the small one low down")
+    local high = audio.engineMix(apex, 0.9, 1, 1, 0, 1)
+    h.assertTrue(high.turbo > 0 and high.turboPrimary == 0, "the pair once both are in")
+    h.assertTrue(audio.sequentialPitch(1, 1) < audio.sequentialPitch(1, 0), "the small one dips as the second opens")
+    h.assertEq(audio.engineMix(garage.byId("rocket"), 0.4, 1, 1).turboPrimary, 0, "only for a sequential car")
+    h.assertEq(audio.blowoffName(garage.byId("rocket")), "blowoff")
+    h.assertTrue(audio.blowoffName(apex) ~= "blowoff", "APEX vents its own way")
   end)
 
   h.it("the single turbo and the pair are different whistles", function()
@@ -711,7 +745,8 @@ h.describe("audio", function()
     h.assertEq(kinds.muscle_monster, "blower")
     h.assertEq(kinds.baja_beast, "blower")
     h.assertEq(kinds.cyber, "motor")
-    for _, id in ipairs({ "wedge", "tofu_runner", "samurai" }) do
+    h.assertEq(kinds.apex, "turbo")
+    for _, id in ipairs({ "wedge", "tofu_runner", "samurai", "smiley" }) do
       h.assertEq(kinds[id], "gas", id .. " has nothing else to drive")
     end
     for _, spec in ipairs(garage) do
