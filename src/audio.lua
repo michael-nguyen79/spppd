@@ -69,6 +69,7 @@ local RACE_RPMS = { 4000, 8000, 12000 }   -- a race engine lives far higher up
 local ENGINE_LOOP, ENGINE_FADE = 0.7, 0.1  -- seconds, before rounding to whole engine cycles
 local IDLE_RPM, RACE_IDLE_RPM = 900, 2400   -- what each voice's idle is rendered at
 local IDLE_LOOP = 0.45     -- seconds: seven more loops, so they stay short
+local BRAP_IDLE_LOOP = 1.3
 local IDLE_LEVEL = 0.3
 -- Two loops at one engine speed share every harmonic, so where they overlap they
 -- can cancel, by up to 10 dB depending on how they happen to line up. Keeping the
@@ -664,7 +665,7 @@ end
 -- comes out as it always has. A race engine ignores all that: dead even firing
 -- through short pipes, so a V6 at 12,000 rpm is a smooth, high wail.
 function audio.voice(cylinders, race, rotary)
-  if rotary then return audio.rotaryVoice(cylinders) end
+  if rotary then return audio.rotaryVoice(cylinders, rotary) end
   local rough = race and 0.02 or math.min(1, (cylinders - 3) / 13)
   local firing, levels = V8_FIRING, V8_LEVEL
   if race or cylinders ~= 8 then
@@ -701,9 +702,26 @@ end
 -- A rotary has no valves: each rotor fires once every turn of the shaft, through a
 -- port that stays open for about three quarters of it. So the pulses come twice as
 -- often per rotor as a piston's, dead even, and each one is a long burst with a
--- hard edge: a buzz more than a beat. A street engine, smooth: picked by ear over a
--- lumpy bridge port and a screaming race port.
-function audio.rotaryVoice(rotors)
+-- hard edge: a buzz more than a beat. The street engine's tone was picked by ear; the
+-- brap on it, how much and how far up the revs, is in takes until one is picked:
+--   a  brap at idle and on a lift, smooth on the gas
+--   b  brap at idle and on a lift, and low down on the gas, gone by mid revs
+--   c  a full bridge port: deep brap everywhere but the top, and it pops
+-- brap: how weak a misfire is (0 silent, 1 none), how long a run of good firings and
+-- a gap of misfires last in seconds, and on the gas, the rpm where it's gone.
+local ROTARY_TAKES = {
+  a = { idleAt = 1000, brap = { idle = 0.1, overrun = 0.15, run = 0.11, gap = 0.05 }, pops = 0.05 },
+  b = { idleAt = 1050, brap = { idle = 0.06, overrun = 0.1, gas = 0.1, gasTo = 6000, run = 0.1, gap = 0.055 },
+    pops = 0.08 },
+  c = { idleAt = 1150, burst = 0.0047, rasp = 0.7,
+    brap = { idle = 0.03, overrun = 0.05, gas = 0.08, gasTo = 7800, run = 0.085, gap = 0.065, crack = 1.3 },
+    pops = 0.12 },
+}
+audio.ROTARY_TAKES = { "a", "b", "c" }
+audio.rotaryTake = "b"
+
+function audio.rotaryVoice(rotors, take)
+  local t = ROTARY_TAKES[take] or ROTARY_TAKES.a
   local firing, levels = {}, {}
   -- Two turns of the shaft, as a piston engine's cycle is, so the loops fit the same.
   for i = 1, rotors * 2 do
@@ -711,23 +729,25 @@ function audio.rotaryVoice(rotors)
     levels[i] = 1 - ((i - 1) % rotors) * 0.06  -- the rotors aren't quite a matched pair
   end
   return {
-    key = rotors .. "rotary",
+    key = rotors .. "rotary" .. take,
     cylinders = rotors,
     rotary = true,
     rpms = { 1500, 4000, 7000 },
-    idleAt = 850,
+    idleAt = t.idleAt,
     firing = firing,
     levels = levels,
     pipes = { 0.3, 0.9, 0.8, 0.42 },
     pipeScale = 1.2,
     noise = 0.35,
-    burst = 0.0042,
+    burst = t.burst or 0.0042,
     charge = 0.85,
     drive = 0.95,
     gain = 1,
-    rasp = 0.6,
+    rasp = t.rasp or 0.6,
     presence = 1,
     level = 1,
+    brap = t.brap,
+    pops = t.pops,
   }
 end
 
@@ -864,7 +884,9 @@ end
 function audio.engineData(voice, rpm, mode)
   local overrun, limiter, idle = mode == "overrun", mode == "limiter", mode == "idle"
   local cycle = 120 / rpm
-  local seconds = math.ceil((idle and IDLE_LOOP or ENGINE_LOOP) / cycle) * cycle
+  -- A brap idle is a rhythm, and a short loop of it is heard going round.
+  local length = idle and (voice.brap and BRAP_IDLE_LOOP or IDLE_LOOP) or ENGINE_LOOP
+  local seconds = math.ceil(length / cycle) * cycle
   local fadeTime = math.ceil(ENGINE_FADE / cycle) * cycle
   local rng = love.math.newRandomGenerator(rpm + (overrun and 1 or limiter and 2 or idle and 3 or 0))
   -- Up the revs the note moves into the short pipes. The bass stays: the splash's
@@ -876,11 +898,37 @@ function audio.engineData(voice, rpm, mode)
   local drive = (overrun and 0.35) or (limiter and 1) or (idle and 0.3) or (0.3 + rpm / 20000) * voice.drive
   local gain = (overrun and 0.5 or idle and 0.62 or 0.72) * voice.gain
   local shot, pulses = 0, #voice.firing
+  -- A bridge port's brap: a run of good firings, then a few that barely catch, timed
+  -- in seconds so it chops a handful of times a second at any revs. The first good
+  -- one after a gap lights what the misfires left, so it cracks.
+  local brap = voice.brap
+  local weak = brap and (idle and brap.idle or overrun and brap.overrun
+    or brap.gas and 1 - (1 - brap.gas) * math.max(0, 1 - rpm / brap.gasTo)) or 1
+  local perSecond = rpm / 120 * pulses
+  local run, gap, after = 0, 0, false
+  local function chop(level)
+    if gap > 0 then
+      gap = gap - 1
+      after = gap == 0
+      return level * weak
+    end
+    if run <= 0 then run = math.max(2, math.floor(perSecond * brap.run * (0.6 + rng:random() * 0.8) + 0.5)) end
+    run = run - 1
+    if run == 0 then gap = math.max(1, math.floor(perSecond * brap.gap * (0.5 + rng:random()) + 0.5)) end
+    local crack = after and (brap.crack or 1.15) or 1
+    after = false
+    return level * crack * (idle and 0.8 + rng:random() * 0.2 or 1)
+  end
   local function strength(level)
     shot = shot + 1
     if limiter then return (shot - 1) % (pulses * 2) < pulses and level or 0 end
-    if idle then return level * (0.5 + rng:random() * 0.35) end
-    if not overrun then return level end
+    if weak < 1 then
+      level = chop(level)
+      if not overrun then return level end
+    elseif idle then return level * (0.5 + rng:random() * 0.35)
+    elseif not overrun then return level end
+    -- Fuel left over lights in the pipe: a pop now and then.
+    if voice.pops and rng:random() < voice.pops then return level * 0.7 end
     return rng:random() < 0.3 and 0 or level * 0.28
   end
   -- A shelf from about 300 Hz, after the saturation so it brightens without adding
@@ -1107,6 +1155,10 @@ function audio.jobs()
   for _, spec in ipairs(garage) do
     local voice = audio.voiceOf(spec)
     if voice then addVoice(voice) end
+    -- Until a take is picked, every take is there to switch between.
+    if spec.rotary then
+      for _, take in ipairs(audio.ROTARY_TAKES) do addVoice(audio.voice(spec.cylinders, false, take)) end
+    end
     if TURBOS[spec.turbos] then addTurbo(spec.turbos) end
     if spec.sequential then addTurbo(1) end  -- the small one, alone low down
   end
@@ -1232,6 +1284,12 @@ function audio.load()
     for _, spec in ipairs(garage) do
       local voice = audio.voiceOf(spec)
       if voice and not audio.engines[voice.key] then audio.engines[voice.key] = engineLoops(voice) end
+      if spec.rotary then
+        for _, take in ipairs(audio.ROTARY_TAKES) do
+          local v = audio.voice(spec.cylinders, false, take)
+          if not audio.engines[v.key] then audio.engines[v.key] = engineLoops(v) end
+        end
+      end
       for _, count in ipairs({ spec.turbos, spec.sequential and 1 or nil }) do
         if TURBOS[count] and not audio.turbos[count] then
           audio.turbos[count] = loop("turbo" .. count)
@@ -1461,8 +1519,9 @@ end
 -- The voice a car's engine uses, or nil for an electric car: no cylinders.
 function audio.voiceOf(spec)
   if spec.cylinders == 0 then return nil end
-  local key = spec.cylinders .. (spec.rotary and "rotary" or spec.raceExhaust and "race" or "")
-  voices[key] = voices[key] or audio.voice(spec.cylinders, spec.raceExhaust, spec.rotary)
+  local rotary = spec.rotary and audio.rotaryTake
+  local key = spec.cylinders .. (rotary and "rotary" .. rotary or spec.raceExhaust and "race" or "")
+  voices[key] = voices[key] or audio.voice(spec.cylinders, spec.raceExhaust, rotary)
   return voices[key]
 end
 

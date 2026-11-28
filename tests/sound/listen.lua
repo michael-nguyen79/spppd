@@ -243,7 +243,11 @@ function listen.draw()
   label(spec.name, 32, 88, nil, HEADING)
   label(string.format("%d %s, %d turbo%s%s, %d kg", spec.cylinders, spec.rotary and "rotors" or "cyl", spec.turbos,
     spec.supercharged and ", blown" or "", spec.raceExhaust and ", race" or "", spec.mass), 32, 116, DIM)
-  label("[ and ] change car", 32, 138, DIM)
+  if spec.rotary and side == "new" then
+    label(string.format("[ and ] change car.  R brap take %s", audio.rotaryTake:upper()), 32, 138, colour)
+  else
+    label("[ and ] change car", 32, 138, DIM)
+  end
   label("Arrow keys or the mouse move the sliders", 32, 160, DIM)
   label(string.format("%d rpm", car.model.rpm), 32, 194, colour, HEADING)
   drawSliders(colour)
@@ -285,6 +289,17 @@ function listen.keypressed(key)
   elseif key == "n" then toggles.boost = not toggles.boost
   elseif key == "k" then toggles.brake = not toggles.brake
   elseif key == "a" then sweeping = not sweeping and { at = 0 } or nil
+  elseif key == "r" then
+    -- Takes, until one is picked: each press moves to the next.
+    local list = audio.ROTARY_TAKES
+    for i, take in ipairs(list) do
+      if take == audio.rotaryTake then
+        audio.rotaryTake = list[i % #list + 1]
+        break
+      end
+    end
+    audio.silence()
+    lastPlayed = "Brap take " .. audio.rotaryTake:upper()
   elseif key == "e" then
     running = not running
     if not running then current().silence() end

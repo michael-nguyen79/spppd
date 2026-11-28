@@ -367,6 +367,14 @@ h.describe("audio", function()
         seen[voice.key] = true
         list[#list + 1] = voice
       end
+      -- Every take, until one is picked.
+      for _, take in ipairs(spec.rotary and audio.ROTARY_TAKES or {}) do
+        local v = audio.voice(spec.cylinders, false, take)
+        if not seen[v.key] then
+          seen[v.key] = true
+          list[#list + 1] = v
+        end
+      end
     end
     return list
   end

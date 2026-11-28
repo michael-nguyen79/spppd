@@ -88,9 +88,9 @@ These came from the user playing the game. Measurements don't overrule them.
   under it. Picked by ear out of three. Not a turbo's ruling: don't soften it to fit
   the rules below. What was "robotic" in the old one was a low stack of harmonics, not
   a clean note.
-- APEX's rotary is a street engine, smooth and buzzy: picked by ear out of three, over
-  a bridge port's lumpy brap-brap idle with pops on a lift, and over a higher, harder
-  race port. Its blow-off is the compressor chopping the air with no valve, stu-tu-tu,
+- APEX's rotary tone is a street engine's, smooth and buzzy: picked by ear out of
+  three, over a bridge port and a higher, harder race port. But with no brap at all it
+  was "not it, it needs more brap", so the brap is in takes on that tone. Its blow-off is the compressor chopping the air with no valve, stu-tu-tu,
   over the last of a hiss, picked over a bright valve psssh and over both together.
   Both still want judging in a race.
 
@@ -408,11 +408,16 @@ the same car at the same rpm. `[` and `]` change car.
    D minor, 112 BPM), SUNDAY CUP (bouncy, C major, swung, 140 BPM). The user liked all
    three in the menu. Still open: do they sit right under the menu clicks, and on a
    phone? `LEVEL` in `src/music.lua` sets the volume.
-11. **APEX in a race:** the street rotary and the flutter blow-off were picked on the
-   bench, which opens on APEX (`Z` idle, `A` the sweep through the second turbo coming
-   in at 55% of the revs, `C` a lift). Still open: the handover and the flutter over a
-   real lap, among other cars. The blow-off is matched to the turbo blow-off's level
-   and kept under 7% above 4 kHz.
+11. **APEX, brap takes to pick.** The bench opens on APEX, and `R` steps through
+   three takes on the street rotary's tone, which was picked; the header says which is
+   on. A: brap at idle and on a lift, smooth on the gas. B: that, and brap low down on
+   the gas, gone by about 6,000 rpm. C: a full bridge port, deep brap everywhere but
+   the top, cracks after each gap and more pops on a lift. Try `Z` for the idle, `W`
+   held low in the revs, `A` for the sweep and `C` for the lift. The brap's gaps cost
+   loudness: low down on the gas B is about 1 dB and C about 2 dB quieter than A. All
+   three stay under 2% above 2 kHz. The game plays B until one is picked; then the
+   others go, with `ROTARY_TAKES` and the bench key. The blow-off is picked (the
+   flutter) and still wants judging in a race, as does the second turbo coming in.
 
 ## Measuring again
 
