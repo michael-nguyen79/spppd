@@ -664,7 +664,7 @@ end
 -- comes out as it always has. A race engine ignores all that: dead even firing
 -- through short pipes, so a V6 at 12,000 rpm is a smooth, high wail.
 function audio.voice(cylinders, race, rotary)
-  if rotary then return audio.rotaryVoice(cylinders, rotary) end
+  if rotary then return audio.rotaryVoice(cylinders) end
   local rough = race and 0.02 or math.min(1, (cylinders - 3) / 13)
   local firing, levels = V8_FIRING, V8_LEVEL
   if race or cylinders ~= 8 then
@@ -701,25 +701,9 @@ end
 -- A rotary has no valves: each rotor fires once every turn of the shaft, through a
 -- port that stays open for about three quarters of it. So the pulses come twice as
 -- often per rotor as a piston's, dead even, and each one is a long burst with a
--- hard edge: a buzz more than a beat. Takes, until one is picked by ear:
---   a  a street engine, smooth and buzzy
---   b  a bridge port: a lumpy brap-brap idle and pops on a lift
---   c  a peripheral race port: high, hard and screaming, and it pops too
-local ROTARY_TAKES = {
-  a = { rpms = { 1500, 4000, 7000 }, idleAt = 850, pipes = { 0.3, 0.9, 0.8, 0.42 }, pipeScale = 1.2,
-    noise = 0.35, burst = 0.0042, drive = 0.95, rasp = 0.6, presence = 1, gain = 1, level = 1 },
-  b = { rpms = { 1500, 4000, 7000 }, idleAt = 1250, pipes = { 0.34, 0.95, 0.85, 0.5 }, pipeScale = 1.15,
-    noise = 0.45, burst = 0.0048, drive = 1.1, rasp = 0.72, presence = 1, gain = 1, level = 1,
-    brap = true, pops = 0.06 },
-  c = { rpms = { 2500, 5500, 9000 }, idleAt = 1700, pipes = { 0.16, 0.72, 0.95, 0.7 }, pipeScale = 1.6,
-    noise = 0.3, burst = 0.0034, drive = 0.85, rasp = 0.5, presence = 0.6, gain = 1.5, level = 0.8,
-    brap = true, pops = 0.08 },
-}
-audio.ROTARY_TAKES = { "a", "b", "c" }
-audio.rotaryTake = "b"
-
-function audio.rotaryVoice(rotors, take)
-  local t = ROTARY_TAKES[take] or ROTARY_TAKES.a
+-- hard edge: a buzz more than a beat. A street engine, smooth: picked by ear over a
+-- lumpy bridge port and a screaming race port.
+function audio.rotaryVoice(rotors)
   local firing, levels = {}, {}
   -- Two turns of the shaft, as a piston engine's cycle is, so the loops fit the same.
   for i = 1, rotors * 2 do
@@ -727,25 +711,23 @@ function audio.rotaryVoice(rotors, take)
     levels[i] = 1 - ((i - 1) % rotors) * 0.06  -- the rotors aren't quite a matched pair
   end
   return {
-    key = rotors .. "rotary" .. take,
+    key = rotors .. "rotary",
     cylinders = rotors,
     rotary = true,
-    rpms = t.rpms,
-    idleAt = t.idleAt,
+    rpms = { 1500, 4000, 7000 },
+    idleAt = 850,
     firing = firing,
     levels = levels,
-    pipes = t.pipes,
-    pipeScale = t.pipeScale,
-    noise = t.noise,
-    burst = t.burst,
+    pipes = { 0.3, 0.9, 0.8, 0.42 },
+    pipeScale = 1.2,
+    noise = 0.35,
+    burst = 0.0042,
     charge = 0.85,
-    drive = t.drive,
-    gain = t.gain,
-    rasp = t.rasp,
-    presence = t.presence,
-    level = t.level,
-    brap = t.brap,
-    pops = t.pops,
+    drive = 0.95,
+    gain = 1,
+    rasp = 0.6,
+    presence = 1,
+    level = 1,
   }
 end
 
@@ -894,29 +876,11 @@ function audio.engineData(voice, rpm, mode)
   local drive = (overrun and 0.35) or (limiter and 1) or (idle and 0.3) or (0.3 + rpm / 20000) * voice.drive
   local gain = (overrun and 0.5 or idle and 0.62 or 0.72) * voice.gain
   local shot, pulses = 0, #voice.firing
-  -- A bridge port's idle: a run of good firings, then a few that barely catch, so it
-  -- chops along at a handful of times a second instead of ticking over.
-  local run, gap = 0, 0
-  local function brap(level)
-    if gap > 0 then
-      gap = gap - 1
-      return level * 0.08
-    end
-    if run <= 0 then run = 3 + math.floor(rng:random() * 4) end
-    run = run - 1
-    if run == 0 then gap = 1 + math.floor(rng:random() * 3) end
-    return level * (0.8 + rng:random() * 0.2)
-  end
   local function strength(level)
     shot = shot + 1
     if limiter then return (shot - 1) % (pulses * 2) < pulses and level or 0 end
-    if idle then
-      if voice.brap then return brap(level) end
-      return level * (0.5 + rng:random() * 0.35)
-    end
+    if idle then return level * (0.5 + rng:random() * 0.35) end
     if not overrun then return level end
-    -- Fuel left over lights in the pipe: a pop now and then.
-    if voice.pops and rng:random() < voice.pops then return level * 0.7 end
     return rng:random() < 0.3 and 0 or level * 0.28
   end
   -- A shelf from about 300 Hz, after the saturation so it brightens without adding
@@ -1004,26 +968,17 @@ function MODELLED.blowoff()
   end)
 end
 
--- APEX's own lift-off, as takes until one is picked by ear:
---   a  a valve venting to the air: a sharp, bright psssh that sighs away
---   b  no valve at all: the compressor stalls and chops the air, stu-tu-tu-tu
---   c  both: a short psssh, then the flutter under it
-local VENT_TAKES = {
-  a = { hiss = 1, hissDecay = 3.2, flutter = 0, seconds = 0.7 },
-  b = { hiss = 0.18, hissDecay = 6, flutter = 1, seconds = 0.6 },
-  c = { hiss = 0.75, hissDecay = 7, flutter = 0.8, seconds = 0.7 },
-}
-audio.VENT_TAKES = { "a", "b", "c" }
-audio.ventTake = "c"
-
+-- APEX's own lift-off: no valve at all, so the compressor stalls and chops the
+-- air, stu-tu-tu-tu, over the last of a hiss. Picked by ear over a valve's psssh
+-- and over both together.
+local VENT_SECONDS, VENT_HISS, VENT_HISS_DECAY = 0.6, 0.18, 6
 local VENT_RMS = 0.078  -- -22 dBFS, the turbo blow-off's own level, so takes match it
 
-local function seqVent(take)
-  local t = VENT_TAKES[take]
+local function seqVent()
   local rng = love.math.newRandomGenerator(67)
   local hissLow, hissBand, puffLow, puffBand, soft = 0, 0, 0, 0, 0
   local phase, last = 0, 0
-  local data = soundData(t.seconds, function(at)
+  local data = soundData(VENT_SECONDS, function(at)
     local white = rng:random() * 2 - 1
     -- The hiss: a band that starts bright and sweeps down as it empties, softened
     -- after, because a hard top on it is the "strident" the gas once was.
@@ -1031,7 +986,7 @@ local function seqVent(take)
     hissLow = hissLow + cutoff * hissBand
     hissBand = hissBand + cutoff * (white - hissLow - hissBand * 0.6)
     soft = soft + (hissBand - soft) * 0.45
-    local hiss = soft * math.min(1, at / 0.006) * math.exp(-at * t.hissDecay) * t.hiss
+    local hiss = soft * math.min(1, at / 0.006) * math.exp(-at * VENT_HISS_DECAY) * VENT_HISS
     -- The flutter: puffs of low air, quick at first and slowing as the pressure goes.
     local rate = 22 * math.exp(-at * 1.6) + 7
     phase = phase + rate / RATE
@@ -1041,8 +996,8 @@ local function seqVent(take)
     local gate = math.exp(-cycle * 9)
     puffLow = puffLow + 0.05 * puffBand
     puffBand = puffBand + 0.05 * (white - puffLow - puffBand * 0.9)
-    local flutter = puffBand * gate * math.exp(-at * 3.4) * t.flutter * 2.6
-    return (hiss + flutter) * 0.5 * math.min(1, at / 0.004, (t.seconds - at) / 0.1)
+    local flutter = puffBand * gate * math.exp(-at * 3.4) * 2.6
+    return (hiss + flutter) * 0.5 * math.min(1, at / 0.004, (VENT_SECONDS - at) / 0.1)
   end)
   local n, sum, peak = data:getSampleCount(), 0, 0
   for i = 0, n - 1 do
@@ -1053,17 +1008,14 @@ local function seqVent(take)
   for i = 0, n - 1 do data:setSample(i, math.max(-1, math.min(1, data:getSample(i) * gain))) end
   return data
 end
-for _, take in ipairs(audio.VENT_TAKES) do
-  MODELLED["vent" .. take] = function() return seqVent(take) end
-end
+MODELLED.vent = seqVent
 
 -- The shots every game loads.
-local SHOT_NAMES = { "beep", "go", "click", "select", "shift", "lap", "blowoff", "finish" }
-for _, take in ipairs(audio.VENT_TAKES) do SHOT_NAMES[#SHOT_NAMES + 1] = "vent" .. take end
+local SHOT_NAMES = { "beep", "go", "click", "select", "shift", "lap", "blowoff", "vent", "finish" }
 
 -- Which blow-off this car plays.
 function audio.blowoffName(spec)
-  return spec.sequential and "vent" .. audio.ventTake or "blowoff"
+  return spec.sequential and "vent" or "blowoff"
 end
 
 -- A crash, at one of the sizes in CRASHES. A crack of bare noise at the instant of
@@ -1155,10 +1107,6 @@ function audio.jobs()
   for _, spec in ipairs(garage) do
     local voice = audio.voiceOf(spec)
     if voice then addVoice(voice) end
-    -- Until a take is picked, every take is there to switch between.
-    if spec.rotary then
-      for _, take in ipairs(audio.ROTARY_TAKES) do addVoice(audio.voice(spec.cylinders, false, take)) end
-    end
     if TURBOS[spec.turbos] then addTurbo(spec.turbos) end
     if spec.sequential then addTurbo(1) end  -- the small one, alone low down
   end
@@ -1284,12 +1232,6 @@ function audio.load()
     for _, spec in ipairs(garage) do
       local voice = audio.voiceOf(spec)
       if voice and not audio.engines[voice.key] then audio.engines[voice.key] = engineLoops(voice) end
-      if spec.rotary then
-        for _, take in ipairs(audio.ROTARY_TAKES) do
-          local v = audio.voice(spec.cylinders, false, take)
-          if not audio.engines[v.key] then audio.engines[v.key] = engineLoops(v) end
-        end
-      end
       for _, count in ipairs({ spec.turbos, spec.sequential and 1 or nil }) do
         if TURBOS[count] and not audio.turbos[count] then
           audio.turbos[count] = loop("turbo" .. count)
@@ -1519,9 +1461,8 @@ end
 -- The voice a car's engine uses, or nil for an electric car: no cylinders.
 function audio.voiceOf(spec)
   if spec.cylinders == 0 then return nil end
-  local rotary = spec.rotary and audio.rotaryTake
-  local key = spec.cylinders .. (rotary and "rotary" .. rotary or spec.raceExhaust and "race" or "")
-  voices[key] = voices[key] or audio.voice(spec.cylinders, spec.raceExhaust, rotary)
+  local key = spec.cylinders .. (spec.rotary and "rotary" or spec.raceExhaust and "race" or "")
+  voices[key] = voices[key] or audio.voice(spec.cylinders, spec.raceExhaust, spec.rotary)
   return voices[key]
 end
 

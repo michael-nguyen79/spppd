@@ -88,6 +88,11 @@ These came from the user playing the game. Measurements don't overrule them.
   under it. Picked by ear out of three. Not a turbo's ruling: don't soften it to fit
   the rules below. What was "robotic" in the old one was a low stack of harmonics, not
   a clean note.
+- APEX's rotary is a street engine, smooth and buzzy: picked by ear out of three, over
+  a bridge port's lumpy brap-brap idle with pops on a lift, and over a higher, harder
+  race port. Its blow-off is the compressor chopping the air with no valve, stu-tu-tu,
+  over the last of a hiss, picked over a bright valve psssh and over both together.
+  Both still want judging in a race.
 
 ### Who owns which band
 
@@ -403,16 +408,11 @@ the same car at the same rpm. `[` and `]` change car.
    D minor, 112 BPM), SUNDAY CUP (bouncy, C major, swung, 140 BPM). The user liked all
    three in the menu. Still open: do they sit right under the menu clicks, and on a
    phone? `LEVEL` in `src/music.lua` sets the volume.
-11. **APEX, takes to pick.** The bench opens on APEX. `R` steps through three rotary
-   takes and `U` through three blow-offs, and the header says which is on. Rotary: A is
-   a street engine, smooth and buzzy; B a bridge port, with a lumpy brap-brap idle and
-   pops on a lift; C a race port, higher, harder and popping. Try `Z` for the idle, `A`
-   for the sweep (the second turbo comes in at 55% of the revs, and the small one's note
-   dips as it does) and `C` for the lift. Blow-off: A a bright psssh, B the compressor
-   chopping the air with no valve, stu-tu-tu, C a short psssh then the flutter. All
-   three blow-offs are matched to the turbo blow-off's level and kept under 7% above
-   4 kHz. The game plays B and C until one of each is picked; then the others go,
-   with `ROTARY_TAKES`, `VENT_TAKES` and the bench keys.
+11. **APEX in a race:** the street rotary and the flutter blow-off were picked on the
+   bench, which opens on APEX (`Z` idle, `A` the sweep through the second turbo coming
+   in at 55% of the revs, `C` a lift). Still open: the handover and the flutter over a
+   real lap, among other cars. The blow-off is matched to the turbo blow-off's level
+   and kept under 7% above 4 kHz.
 
 ## Measuring again
 
