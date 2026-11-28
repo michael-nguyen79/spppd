@@ -293,6 +293,32 @@ function rm.restart()
   if session then rm.start(session.opts) end
 end
 
+-- A car changes model where it stands. What the drawing kept of the old one goes.
+local function newCar(car, spec, color)
+  session.race:swapCar(car, spec, color)
+  sprites.get(spec)
+  lightsFor(car, session.env)
+  local fx = car.fx
+  if fx then
+    fx.dents, fx.mesh, fx.wrecked, fx.dentsChanged = {}, nil, false, true
+    fx.gear = 1
+    for _, trail in ipairs(fx.trails) do skids.lift(trail) end
+  end
+end
+
+-- Online, a rival who changed car just as the race was built, so their hello came
+-- after it, still gets that car: on the grid, before the lights go out.
+function rm.updatePeer(slot, spec, color, setupText)
+  local race = session and session.opts.online and session.race
+  if not race or race.phase ~= "countdown" then return end
+  for _, car in ipairs(race.cars) do
+    if car.remote and car.slot == slot then
+      if car.spec ~= spec or car.color ~= color then newCar(car, spec, color) end
+      car.setupText = setupText
+    end
+  end
+end
+
 -- True when the pause menu can change the cars: freestyle, with nobody else's
 -- race to keep to.
 function rm.canSwapCars()
@@ -307,16 +333,7 @@ function rm.swapCar(index, spec, color)
   local view = session.views[index]
   if not view then return end
   local car = view.car
-  session.race:swapCar(car, spec, color)
-  sprites.get(spec)
-  lightsFor(car, session.env)
-  -- What the drawing and the HUD kept of the old car.
-  local fx = car.fx
-  if fx then
-    fx.dents, fx.mesh, fx.wrecked, fx.dentsChanged = {}, nil, false, true
-    fx.gear = 1
-    for _, trail in ipairs(fx.trails) do skids.lift(trail) end
-  end
+  newCar(car, spec, color)
   view.paceProfile, view.lastGear = nil, nil
   if view.drift then view.drift.combo = 0 end
   local opts = session.opts

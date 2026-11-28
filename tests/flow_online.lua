@@ -6,6 +6,7 @@ local menu = require("src.menu")
 local settings = require("src.settings")
 local ui = require("src.ui")
 local network = require("src.network_manager")
+local garage = require("src.entities.garage")
 local flow = require("tests.flow")
 local press, expect = flow.press, flow.expect
 
@@ -152,6 +153,19 @@ local function steps()
     expect(rm.race().laps == 2, "for the host's laps")
     expect(rm.race().phase == "countdown", "on the lights")
     parkBots()
+    -- A bot changes car as the race is built, so its hello lands after.
+    local bot = bots[1].client
+    bot.me = { car = garage[6].id, paint = 1, handling = "arcade", gearbox = "auto" }
+  end)
+  step(1, function()
+    local slot = bots[1].client.slot
+    for _, car in ipairs(rm.race().cars) do
+      if car.slot == slot and car ~= rm.race().player then
+        local onGrid = rm.race().phase == "countdown"
+        if car.spec ~= garage[6] and onGrid then return "again" end
+        expect(car.spec == garage[6] and onGrid, "a car changed late arrives on the grid, before the lights go out")
+      end
+    end
   end)
   step(1, function()
     if not network.startIn() then return "again" end

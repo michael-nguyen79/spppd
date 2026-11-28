@@ -1703,13 +1703,30 @@ function menu.update(dt)
   if menu.screen == "online" then menu.updateOnline(dt) end
 end
 
+local peerCar
+
 -- Runs in the menus and in a race, because a rematch starts from the results.
 function menu.updateOnline(dt)
   network.update(dt)
   if network.ready then
     network.ready = false
     menu.startOnline()
+  elseif rm.isRunning() then
+    for slot, peer in pairs(network.peers) do
+      if peer.car then
+        local spec, color, setup = peerCar(peer)
+        if spec then rm.updatePeer(slot, spec, color, setup) end
+      end
+    end
   end
+end
+
+-- A rival's car, paint and setup, as their hello says.
+peerCar = function(peer)
+  local spec = garage.byId(peer.car)
+  if not spec then return nil end
+  local paint = PAINTS[peer.paint or 1]
+  return spec, paint and paint.color or spec.color, setupText(peer.handling, peer.gearbox) or "ARCADE"
 end
 
 -- Nothing here touches the saved settings: this race is the host's, not yours.
@@ -1724,11 +1741,10 @@ function menu.startOnline()
   end
   local peers = {}
   for _, peer in ipairs(cfg.peers) do
-    local spec = garage.byId(peer.car)
-    local paint = PAINTS[peer.paint or 1]
+    local spec, color, setup = peerCar(peer)
     peers[#peers + 1] = {
-      slot = peer.slot, name = network.names[peer.slot], spec = spec, color = paint and paint.color or spec.color,
-      state = network.stateOf(peer.slot), setup = setupText(peer.handling, peer.gearbox) or "ARCADE",
+      slot = peer.slot, name = network.names[peer.slot], spec = spec, color = color,
+      state = network.stateOf(peer.slot), setup = setup,
     }
   end
   menu.startRace({
