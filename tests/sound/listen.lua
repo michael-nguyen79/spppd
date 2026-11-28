@@ -93,7 +93,10 @@ local SHOTS = {
   { key = "5", label = "Crash, 8", fire = function() scenes.hit(current(), 8, spec) end },
   { key = "6", label = "Crash, 25", fire = function() scenes.hit(current(), 25, spec) end },
   { key = "7", label = "Upshift", fire = playShift },
-  { key = "8", label = "Blow-off", fire = function() current().play("blowoff", 0.6, current().variedPitch()) end },
+  { key = "8", label = "Blow-off", fire = function()
+    local name = current().blowoffName and current().blowoffName(spec) or "blowoff"
+    current().play(name, 0.6, current().variedPitch())
+  end },
   { key = "9", label = "Lap", fire = function() current().play("lap", 0.5) end },
   { key = "0", label = "Finish", fire = function() current().play("finish", 0.6) end },
   { key = "-", label = "Start light", fire = function() current().play("beep", 0.6) end },
@@ -159,6 +162,7 @@ local function playing()
     add("limiter", engine.limiter)
   end
   if module.turbos then add("turbo", module.turbos[spec.turbos]) end
+  if module.turbos and spec.sequential then add("small turbo", module.turbos[1]) end
   if module.turboBoosts then add("turbo boost", module.turboBoosts[spec.turbos]) end
   for _, name in ipairs({ "blower", "motor", "road", "wind", "scrub", "squeal", "grind", "loose", "boostGas", "horn" }) do
     add(name, module[name] or (name == "boostGas" and module.nitro))
@@ -237,7 +241,7 @@ function listen.draw()
   label(side == "new" and "New sounds" or "Old sounds", 32, 22, colour, TITLE)
   label("Tab swaps old and new at any time", 32, 58, DIM)
   label(spec.name, 32, 88, nil, HEADING)
-  label(string.format("%d cyl, %d turbo%s%s, %d kg", spec.cylinders, spec.turbos,
+  label(string.format("%d %s, %d turbo%s%s, %d kg", spec.cylinders, spec.rotary and "rotors" or "cyl", spec.turbos,
     spec.supercharged and ", blown" or "", spec.raceExhaust and ", race" or "", spec.mass), 32, 116, DIM)
   label("[ and ] change car", 32, 138, DIM)
   label("Arrow keys or the mouse move the sliders", 32, 160, DIM)
@@ -339,7 +343,7 @@ function listen.start()
   love.keyboard.setKeyRepeat(false)
   sides.new, sides.old = audio, loadOriginal()
   assert(audio.ready and sides.old.ready, "the sounds didn't load")
-  setCar(3)
+  setCar(#garage)  -- APEX, while its takes are being picked
   love.update, love.draw = listen.update, listen.draw
   love.keypressed, love.keyreleased = listen.keypressed, listen.keyreleased
   love.mousepressed, love.mousemoved, love.mousereleased = listen.mousepressed, listen.mousemoved, listen.mousereleased

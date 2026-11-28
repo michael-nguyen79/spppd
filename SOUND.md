@@ -88,6 +88,13 @@ These came from the user playing the game. Measurements don't overrule them.
   under it. Picked by ear out of three. Not a turbo's ruling: don't soften it to fit
   the rules below. What was "robotic" in the old one was a low stack of harmonics, not
   a clean note.
+- APEX's rotary tone is a street engine's, smooth and buzzy: picked by ear out of
+  three, over a bridge port and a higher, harder race port. But with no brap at all it
+  was "not it, it needs more brap". The brap on it was picked out of three: at idle, on
+  a lift and low down on the gas, gone by about 6,000 rpm. Not idle alone, and not
+  everywhere but the top. Its blow-off is the compressor chopping the air with no valve, stu-tu-tu,
+  over the last of a hiss, picked over a bright valve psssh and over both together.
+  Both still want judging in a race.
 
 ### Who owns which band
 
@@ -403,6 +410,11 @@ the same car at the same rpm. `[` and `]` change car.
    D minor, 112 BPM), SUNDAY CUP (bouncy, C major, swung, 140 BPM). The user liked all
    three in the menu. Still open: do they sit right under the menu clicks, and on a
    phone? `LEVEL` in `src/music.lua` sets the volume.
+11. **APEX in a race:** the brap and the flutter blow-off were picked on the bench,
+   which opens on APEX (`Z` idle, `W` held low in the revs, `A` the sweep through the
+   second turbo coming in at 55% of the revs, `C` a lift). Still open: all of it over a
+   real lap, among other cars. The brap's gaps make it about 1 dB quieter low down on
+   the gas than a smooth rotary; everything stays under 2% above 2 kHz.
 
 ## Measuring again
 

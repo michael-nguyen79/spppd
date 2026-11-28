@@ -3,7 +3,17 @@
 ## 4.1.0 (unreleased)
 
 Races 4.0 online. The track vote and START NOW need the updated server; on an older
-one those rows don't show.
+one those rows don't show. An older game shows SMILEY and APEX as a HOT HATCH. The
+first launch after updating builds the sounds again, once.
+
+### Cars
+
+- SMILEY, a tiny open two-seater: 960 kg, a four-cylinder and 150 kW. Lighter than
+  TOFU RUNNER and down on power, but it handles better and grips harder, so it gives
+  up the straights and takes them back in the corners.
+- APEX, a low coupe with a twin-rotor engine: 1280 kg, 290 kW, 301 km/h. It sounds like
+  nothing else in the garage: the even buzz of the rotors, a small turbo on its own low
+  down, then the second one coming in, and its own blow-off when you lift.
 
 ### Online
 
