@@ -1871,16 +1871,6 @@ function menu.drawPause(sw, sh)
     end }
   end
   rows[#rows + 1] = { label = fromEditor and "BACK TO EDITOR" or "QUIT TO MENU", activate = quitRace }
-  -- TEMP: take A (master's handling) or B (the new physics), to judge by feel.
-  -- Last, so the rows above stay put. Switching restarts the race, so every
-  -- car is built on the take.
-  if not rm.isOnline() then
-    rows[#rows + 1] = stepper("PHYSICS", function() return dynamics.take end, function(v)
-      dynamics.setTake(v)
-      garage.retake(v)
-      rm.restart()
-    end, { "a", "b" }, { a = "A (OLD)", b = "B (NEW)" })
-  end
   local list, heading = "pause", nil
   if menu.voting then
     rows, list, heading = voteRows(), "vote", "VOTE OUT"

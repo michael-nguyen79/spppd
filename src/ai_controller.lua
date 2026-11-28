@@ -35,10 +35,9 @@ function AI.new(track, car, opts)
   local top = min(95, dynamics.gearingTopSpeed(spec))
   local accel = min(MAX_PLAN_ACCEL, dynamics.peakPower(spec) / (spec.mass * 28))
   local handling = car.model.assist
-  local mu = spec.grip * handling.grip * 0.92 * self.skill
-  -- On take B a car's corners depend on more than its tyres: plan from what it
-  -- really holds. (On A that comes to about the same, so A keeps the old sum.)
-  if car.model.takeB then mu = dynamics.cornerGrip(spec, car.assist) * AI_GRIP_SHARE * self.skill end
+  -- A car's corners depend on more than its tyres (axle balance, diff, aero),
+  -- so plan from what it really holds.
+  local mu = dynamics.cornerGrip(spec, car.assist) * AI_GRIP_SHARE * self.skill
   self.profile = track:speedProfile({
     mu = mu,
     vmax = top,

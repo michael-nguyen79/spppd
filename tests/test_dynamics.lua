@@ -919,10 +919,9 @@ h.describe("easy handling", function()
   end)
 end)
 
--- Take B, the new handling: what each of its parts is for. (Take A is master's
--- handling, kept beside it while the two are judged by feel.)
-h.describe("take b", function()
-  if dynamics.take ~= "b" then return end
+-- What each part of the handling added with diffs, per-axle tyres and turbos
+-- is for.
+h.describe("car character", function()
 
   local function variant(spec, changes)
     local copy = {}

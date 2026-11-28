@@ -93,44 +93,31 @@ local BURNOUT_TURN = { RWD = 1, FWD = 0.25, AWD = 0.6 }  -- of that, by drive
 local BURNOUT_PIVOT = 10        -- how firmly the turn is pushed towards that (per s)
 local CREEP_SPEED, CREEP_PUSH = 1.5, 1.5  -- AWD's crawl (m/s) and how hard it gets there (m/s^2)
 
--- Take B, the new handling, being judged against A (master) by feel. Each
--- model takes the value set when it's made. Temporary: one goes before merging.
-dynamics.take = os.getenv("SPPPD_TAKE") == "a" and "a" or "b"
-
 -- A rear tyre pushed past its limit breaks away: it slides on less grip than it
 -- held at the peak until its slip comes back under the peak. The tier's `slideDrop`
 -- is how much less. Entering and leaving at different points stops it flickering.
--- (Take B's constants share a table: `step` is at Lua's limit of upvalues.)
-local B = {}
-B.BREAK_ENTER, B.BREAK_EXIT = 2, 1.2      -- slip angle against the peak
-B.BREAK_OVER = 0.2                         -- or demand this far past the friction circle
-B.BREAK_RATE = 14                          -- how fast it breaks or bites again (per s)
+-- (These constants share a table: `step` is at Lua's limit of upvalues.)
+local K = {}
+K.BREAK_ENTER, K.BREAK_EXIT = 2, 1.2      -- slip angle against the peak
+K.BREAK_OVER = 0.2                         -- or demand this far past the friction circle
+K.BREAK_RATE = 14                          -- how fast it breaks or bites again (per s)
 -- Corner entry: the arcade turn help never asks for more yaw than the front
 -- tyres can carry, from the load and grip they have now. A
 -- corner taken too fast pushes wide; braking loads the fronts and brings the
 -- nose back in. `push` is how much of that limit a tier applies.
-B.PUSH_SLACK = 1.1                         -- the front limit, with this much to spare
+K.PUSH_SLACK = 1.1                         -- the front limit, with this much to spare
 -- Differentials. A limited-slip diff sends drive to the loaded outside wheel
 -- (`lsdLock` of it), which turns the car in on the power. An open one can only
 -- give each wheel what the lighter one takes, unless traction control brakes
 -- the spinning wheel. A locked one turns both wheels together, which resists
 -- turning off the power and shoves the outside wheel on it.
-B.OPEN_SPIN = 0.85                         -- share of its grip a spinning wheel pushes with
-B.LOCKED_STIFF = 3                         -- longitudinal stiffness per unit slip, in multiples of the load
+K.OPEN_SPIN = 0.85                         -- share of its grip a spinning wheel pushes with
+K.LOCKED_STIFF = 3                         -- longitudinal stiffness per unit slip, in multiples of the load
 -- A turbo engine's boost builds over its `spool` seconds; off boost it makes this share.
 local SPOOL_LOW = 0.65
 -- A held drift runs wider on a car with more power for its weight.
 local DRIFT_POWER_REF = 200                -- W/kg at which the angle is the car's own
 local DRIFT_POWER_SPREAD = 0.12            -- +/- share of the angle power can add
-
--- What take B changes in each tier.
-local TAKE_B = {
-  easy   = { tc = 0.9, slideDrop = 0.03, push = 1 },
-  arcade = { tc = 0.9, slideDrop = 0.03, push = 1 },
-  full   = { slideDrop = 0.04 },
-  sport  = { slideDrop = 0.05 },
-  sim    = { slideDrop = 0.06 },
-}
 
 local ASPHALT_ROLL = 0.014
 
@@ -159,8 +146,8 @@ dynamics.SURFACES = {
 --   brake     multiplies brake force
 --   shift     multiplies gearshift time
 --   tow       extra pull from a full slipstream under power (m/s^2)
---   slideDrop share of grip a tyre loses once it breaks away (take B)
---   push      how much of the turn help a front past its limit loses (take B)
+--   slideDrop share of grip a rear tyre loses once it breaks away
+--   push      how firmly the turn help is held to what the front tyres carry
 local NEUTRAL = {
   grip = 1, tyreC = TYRE_C, transfer = 1, keyRate = 1, turn = 0, carry = 0,
   drift = 0, hold = 0, offroad = 0, brake = 1, shift = 1, tow = 0,
@@ -179,9 +166,10 @@ dynamics.LAUNCH_LOW, dynamics.LAUNCH_HIGH = 0.62, 0.82
 
 dynamics.DEFAULT_ASSIST = "arcade"
 local ARCADE = {
-  tc = 1.0, abs = 1.0, esc = 0.7, steer = 1.0, caster = 0.85,
+  tc = 0.9, abs = 1.0, esc = 0.7, steer = 1.0, caster = 0.85,
   grip = 1.3, tyreC = 1.15, transfer = 0.6, keyRate = 1.9, turn = 7, carry = 0.75,
   drift = 1, hold = 1, offroad = 0.6, brake = 1.25, shift = 0.5, tow = 0.9,
+  slideDrop = 0.03, push = 1,
 }
 
 -- EASY is ARCADE with half as much grip again, on every car. The AI drives ARCADE
@@ -194,27 +182,11 @@ EASY.grip = ARCADE.grip * dynamics.EASY_GRIP
 dynamics.ASSISTS = {
   easy = tier(EASY),
   arcade = tier(ARCADE),
-  full  = tier({ tc = 1.0, abs = 1.0, esc = 1.0, steer = 1.0, caster = 0.85 }),
-  sport = tier({ tc = 0.8, abs = 1.0, esc = 0.5, steer = 0.9, caster = 0.75, offroad = 0.14, hold = 0.75 }),
-  sim   = tier({ tc = 0.0, abs = 0.0, esc = 0.0, steer = 0.0, caster = 0.35 }),
+  full  = tier({ tc = 1.0, abs = 1.0, esc = 1.0, steer = 1.0, caster = 0.85, slideDrop = 0.04 }),
+  sport = tier({ tc = 0.8, abs = 1.0, esc = 0.5, steer = 0.9, caster = 0.75, offroad = 0.14, hold = 0.75,
+    slideDrop = 0.05 }),
+  sim   = tier({ tc = 0.0, abs = 0.0, esc = 0.0, steer = 0.0, caster = 0.35, slideDrop = 0.06 }),
 }
-
--- Switches between take A and take B, rewriting the tiers in place.
-local TAKE_A = {}
-for name, values in pairs(dynamics.ASSISTS) do
-  TAKE_A[name] = {}
-  for k, v in pairs(values) do TAKE_A[name][k] = v end
-end
-function dynamics.setTake(take)
-  dynamics.take = take == "a" and "a" or "b"
-  for name, values in pairs(dynamics.ASSISTS) do
-    for k, v in pairs(TAKE_A[name]) do values[k] = v end
-    if dynamics.take == "b" then
-      for k, v in pairs(TAKE_B[name] or {}) do values[k] = v end
-    end
-  end
-end
-dynamics.setTake(dynamics.take)
 
 -- Engine torque shape over rpm / redline.
 local TORQUE_CURVE = {
@@ -237,7 +209,7 @@ local MOTOR_CURVE = {
 
 local function torqueShape(ratio, spec)
   local curve = spec.motor and MOTOR_CURVE or TORQUE_CURVE
-  if spec.curve == "turbo" and dynamics.take == "b" then curve = TURBO_CURVE end
+  if spec.curve == "turbo" then curve = TURBO_CURVE end
   if ratio <= curve[1][1] then return curve[1][2] end
   for i = 1, #curve - 1 do
     local a, b = curve[i], curve[i + 1]
@@ -254,11 +226,9 @@ function dynamics.new(spec, assist)
   local t = spec.track / 2
   local tiers = dynamics.ASSISTS
   local handling = tiers[assist or dynamics.DEFAULT_ASSIST] or tiers[dynamics.DEFAULT_ASSIST]
-  local takeB = dynamics.take == "b"
   local c = {
     spec = spec,
     assist = handling,
-    takeB = takeB,
     spool = 1,          -- 0..1 how far a turbo is on boost
     a = a, b = b,
     peakSlip = spec.frontPeakSlip or spec.peakSlip or 0.15,
@@ -358,7 +328,7 @@ end
 -- plans its corners from it. Worked out once for each car and tier.
 local cornerCache = setmetatable({}, { __mode = "k" })
 function dynamics.cornerGrip(spec, assist)
-  local key = (assist or dynamics.DEFAULT_ASSIST) .. dynamics.take
+  local key = assist or dynamics.DEFAULT_ASSIST
   local byTier = cornerCache[spec]
   if not byTier then byTier = {}; cornerCache[spec] = byTier end
   if byTier[key] then return byTier[key] end
@@ -479,10 +449,9 @@ end
 
 -- The slip angle a let-go drift is sprung towards, on the side it's sliding,
 -- and whether the driver is still holding it.
--- How wide this car's held drift runs: its own `driftAngle`, and on take B a
--- little wider for more power against its weight.
+-- How wide this car's held drift runs: its own `driftAngle`, and a little
+-- wider for more power against its weight.
 local function driftBeta(c)
-  if not c.takeB then return DRIFT_HOLD_BETA end
   if not c.driftBeta then
     local spec = c.spec
     local ratio = dynamics.peakPower(spec) / spec.mass / DRIFT_POWER_REF
@@ -695,7 +664,7 @@ local function driveForce(c, pedal, wheelSpeed, dt, rev)
   -- A turbo comes on boost over its spool time on the gas, and drops off it
   -- quickly on a lift.
   local spool = 1
-  if c.takeB and (spec.spool or 0) > 0 then
+  if (spec.spool or 0) > 0 then
     local want = max(pedal, rev or 0)
     local rate = want > c.spool and 1 / spec.spool or 4
     c.spool = c.spool + max(-rate * dt, min(rate * dt, want - c.spool))
@@ -718,7 +687,7 @@ end
 -- Each driven wheel's share of its axle's drive (w.share, the pair summing to
 -- 1), and for an open diff the most it can take (w.cap, N), from the loads and
 -- last step's side forces.
-function B.splitDrive(c, assist)
+function K.splitDrive(c, assist)
   local spec = c.spec
   local diff = spec.diff
   local lock = diff == "lsd" and spec.lsdLock or diff == "locked" and 1 or 0
@@ -738,7 +707,7 @@ function B.splitDrive(c, assist)
         -- what it slides on, and the other gets the same. Traction control
         -- brakes the spinning wheel to give the other more.
         local function most(w) return w.maxForce or w.grip * assist.grip * w.fz end
-        local weak = min(most(l), most(r)) * B.OPEN_SPIN
+        local weak = min(most(l), most(r)) * K.OPEN_SPIN
         l.cap, r.cap = weak, weak
       end
     end
@@ -790,13 +759,13 @@ function dynamics.step(c, input, vx, vy, r, dt)
     local yawErr = r - yawRef
 
     -- Arcade cars rotate on to the line sooner than their tyres alone would.
-    -- On take B the help never asks for more than the front tyres can carry
+    -- The help never asks for more than the front tyres can carry
     -- (stability control isn't held to that: it never stops a car turning).
     local helpRef = yawRef
     if assist.push > 0 then
       -- The front axle carries b/L of the sideways force a yaw rate needs.
       local front = (wheels[1].maxForce or 0) + (wheels[2].maxForce or 0)
-      local frontYaw = front * B.PUSH_SLACK * spec.wheelbase / (spec.mass * c.b * speed)
+      local frontYaw = front * K.PUSH_SLACK * spec.wheelbase / (spec.mass * c.b * speed)
       if frontYaw < abs(helpRef) then
         helpRef = helpRef + ((helpRef > 0 and frontYaw or -frontYaw) - helpRef) * assist.push
       end
@@ -848,7 +817,7 @@ function dynamics.step(c, input, vx, vy, r, dt)
       local limit = spec.mass * G * spec.wheelbase * 0.5
       escMoment = max(-limit, min(limit, hold)) * drift
     elseif held > 0 and not input.handbrake then
-      -- Let go, the gas keeps it sprung towards the take's angle, or towards
+      -- Let go, the gas keeps it sprung towards the hold's angle, or towards
       -- straight once the driver stops holding it, handing back to the other
       -- corrections as the hold runs out.
       local wanted, holding = holdAngle(c, input)
@@ -918,8 +887,8 @@ function dynamics.step(c, input, vx, vy, r, dt)
   local accSum = 0
   -- Off the power every diff shares evenly: a limited-slip one only locks on
   -- the gas (one-way), which keeps a lift through a corner calm.
-  local diff = c.takeB and spec.diff ~= "even" and (totalDrive > 0 or spec.diff == "locked") and spec.diff
-  if diff then B.splitDrive(c, assist) end
+  local diff = spec.diff ~= "even" and (totalDrive > 0 or spec.diff == "locked") and spec.diff
+  if diff then K.splitDrive(c, assist) end
 
   for i = 1, 4 do
     local w = wheels[i]
@@ -1021,7 +990,7 @@ function dynamics.step(c, input, vx, vy, r, dt)
     -- one is driven along and the outside one held back.
     if diff == "locked" and w.driven and vx > 1 then
       local most = maxForce * 0.6
-      fx = fx + max(-most, min(most, B.LOCKED_STIFF * w.fz * (vx - wvx) / max(vx, 5)))
+      fx = fx + max(-most, min(most, K.LOCKED_STIFF * w.fz * (vx - wvx) / max(vx, 5)))
     end
 
     -- Friction circle: anything past the limit scales both axes down, so a
@@ -1041,10 +1010,10 @@ function dynamics.step(c, input, vx, vy, r, dt)
     -- would only make the car plough.
     if assist.slideDrop > 0 and not w.front then
       local target = w.breakTarget or 0
-      if abs(alpha) > peak * B.BREAK_ENTER or over > B.BREAK_OVER then target = 1
-      elseif abs(alpha) < peak * B.BREAK_EXIT and over == 0 then target = 0 end
+      if abs(alpha) > peak * K.BREAK_ENTER or over > K.BREAK_OVER then target = 1
+      elseif abs(alpha) < peak * K.BREAK_EXIT and over == 0 then target = 0 end
       w.breakTarget = target
-      w.broken = w.broken + (target - w.broken) * (1 - math.exp(-dt * B.BREAK_RATE))
+      w.broken = w.broken + (target - w.broken) * (1 - math.exp(-dt * K.BREAK_RATE))
     end
     w.maxForce = maxForce
     w.slide = min(1, max(over * 1.5, (abs(alpha) - peak) / peak) )

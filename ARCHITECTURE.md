@@ -388,7 +388,7 @@ Set in `dynamics.ASSISTS`. `steer` and `caster` are real effects. Everything fro
 | | ARCADE | FULL | SPORT | SIM |
 | --- | --- | --- | --- | --- |
 | Selectable | Yes, default (EASY is this with 1.5× `grip`) | No | Yes | Yes |
-| `tc`, `abs`, `esc` | 1, 1, 0.7 | 1, 1, 1 | 0.8, 1, 0.5 | 0, 0, 0 |
+| `tc`, `abs`, `esc` | 0.9, 1, 0.7 | 1, 1, 1 | 0.8, 1, 0.5 | 0, 0, 0 |
 | `steer`, `caster` | 1, 0.85 | 1, 0.85 | 0.9, 0.75 | 0, 0.35 |
 | `grip` | 1.3 | 1 | 1 | 1 |
 | `tyreC` (lower keeps more grip past the peak) | 1.15 | 1.35 | 1.35 | 1.35 |
@@ -401,15 +401,11 @@ Set in `dynamics.ASSISTS`. `steer` and `caster` are real effects. Everything fro
 | `offroad` (loose-surface penalty forgiven) | 0.6 | 0 | 0.14 | 0 |
 | `brake`, `shift` multipliers | 1.25, 0.5 | 1, 1 | 1, 1 | 1, 1 |
 | `tow` (slipstream pull, m/s²) | 0.9 | 0 | 0 | 0 |
-| `slideDrop` (grip a broken-away rear tyre loses) | 0.03 | 0 | 0.05 | 0.06 |
+| `slideDrop` (grip a broken-away rear tyre loses) | 0.03 | 0.04 | 0.05 | 0.06 |
 | `push` (turn help held to what the fronts carry) | 1 | 0 | 0 | 0 |
 
-Take B, the new handling, also takes ARCADE's `tc` from 1 to 0.9, so a strong
-rear-drive car can steer a little on the throttle. Until take A or B is picked by feel,
-both are in the game: `dynamics.take` (`SPPPD_TAKE=a` at launch, or PHYSICS at the
-bottom of the pause menu offline) chooses. On A, `slideDrop`, `push`, the diffs, the
-turbo curve, spool, the drift angle and the per-axle values in the car files do
-nothing, and `garage.retake("a")` rebuilds every spec without them, on master's grip.
+ARCADE's `tc` is 0.9 rather than 1, so a strong rear-drive car can steer a little on
+the throttle.
 
 EASY is ARCADE with `grip` times `dynamics.EASY_GRIP` (1.5, so 1.95) and nothing else
 changed. It's a hand against the computer: AI cars drive ARCADE beside it, and online it
@@ -621,7 +617,7 @@ is down to 0.4, then fades, and aims for straight once the drift is no longer he
 stays at 40°, the turn help and caster stand back, and a SPORT car's rear tyres lose up
 to 41% of their grip (ARCADE's `c.drift` waits for the hold, so it keeps its full cut).
 
-`angle` is 0.7 rad on take A. On take B it's 0.7 × the car's `driftAngle` × up to 12%
+`angle` is 0.7 rad × the car's `driftAngle` × up to 12%
 more or less for its power against its weight (200 W/kg is the car's own angle, twice
 or half that the most or least), and a handbrake drift is sprung to the same angle.
 
@@ -827,15 +823,15 @@ step. Each driver has a `skill`, usually between 0.8 and 1.
 
 | Parameter | Value |
 | --- | --- |
-| `mu` | `spec.grip × tier grip × 0.92 × skill`; on take B `cornerGrip × 0.955 × skill` |
+| `mu` | `cornerGrip × 0.955 × skill` |
 | `vmax` | `min(95, gearing limit)` m/s |
 | `brake` | `0.72 × spec.grip × tier grip × g` |
 | `accel` | `min(9, peakPower / (mass × 28))` |
 
 `dynamics.cornerGrip(spec, tier)` is the sideways grip the car really holds in a
-steady full-lock corner at 30 m/s, run once through the model and kept. On take B a
-car's corners depend on its whole balance (axle grip, diff, aero, layout), not just
-`grip`, so the AI plans from what the car does.
+steady full-lock corner at 30 m/s, run once through the model and kept. A car's
+corners depend on its whole balance (axle grip, diff, aero, layout), not just `grip`,
+so the AI plans from what the car does.
 
 **Steering** is pure pursuit. The target is on the racing line
 `clamp(0.62 × speed + 5, 9, 46)` metres ahead, shifted sideways by the overtaking
