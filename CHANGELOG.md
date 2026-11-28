@@ -1,5 +1,34 @@
 # Changelog
 
+## 4.1.0 (unreleased)
+
+Races 4.0 online. The track vote and START NOW need the updated server; on an older
+one those rows don't show.
+
+### Online
+
+- Quick match: TRACK on the wait screen votes for a track, or ANY. The most votes win,
+  a tie keeps the track if it's one of those tied, and votes close 3 s before the
+  start. With TRACK selected you see the track you picked. Your vote carries over to
+  FIND ANOTHER.
+- Quick match: START NOW. Once everyone waiting has pressed it, the race starts in 3 s
+  instead of waiting out the clock.
+- CHANGE CAR in a room and on the results screen: car, paint, handling and gearbox,
+  with the car's stats beside them, without going back to the main menu. It takes back
+  your rematch vote. A car changed just before the start still reaches everyone's grid.
+- CHANGE TRACK, for whoever made the room: track, laps and time of day, in the room or
+  between races. The others see NEXT RACE, and everyone votes for the rematch again.
+- Cars rubbing against each other online push and shake far less.
+- ROOM CODE starts empty, so typing a new code no longer gets swallowed by the old one,
+  and JOIN A ROOM takes a code you typed but didn't confirm. Your own room's code and
+  a quick match's are cleared when you leave: neither lets anyone in.
+- The results buttons no longer run off the bottom on desktop.
+
+### Server
+
+- The relay takes track votes (`event|pick`) and START NOW (`event|ready`), and adds
+  them to the quick match event. Update it before releasing the games that use them.
+
 ## 4.0.1 (2026-11-18)
 
 - MY TRACKS, under TRACKS ONLINE, lists the tracks you've saved, got online or made in
