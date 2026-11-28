@@ -665,7 +665,7 @@ end
 -- comes out as it always has. A race engine ignores all that: dead even firing
 -- through short pipes, so a V6 at 12,000 rpm is a smooth, high wail.
 function audio.voice(cylinders, race, rotary)
-  if rotary then return audio.rotaryVoice(cylinders, rotary) end
+  if rotary then return audio.rotaryVoice(cylinders) end
   local rough = race and 0.02 or math.min(1, (cylinders - 3) / 13)
   local firing, levels = V8_FIRING, V8_LEVEL
   if race or cylinders ~= 8 then
@@ -702,26 +702,14 @@ end
 -- A rotary has no valves: each rotor fires once every turn of the shaft, through a
 -- port that stays open for about three quarters of it. So the pulses come twice as
 -- often per rotor as a piston's, dead even, and each one is a long burst with a
--- hard edge: a buzz more than a beat. The street engine's tone was picked by ear; the
--- brap on it, how much and how far up the revs, is in takes until one is picked:
---   a  brap at idle and on a lift, smooth on the gas
---   b  brap at idle and on a lift, and low down on the gas, gone by mid revs
---   c  a full bridge port: deep brap everywhere but the top, and it pops
+-- hard edge: a buzz more than a beat. A street engine's tone with a bridge port's
+-- brap: at idle, on a lift, and low down on the gas, gone by mid revs. Picked by ear
+-- over brap at idle alone and over brap everywhere but the top.
 -- brap: how weak a misfire is (0 silent, 1 none), how long a run of good firings and
 -- a gap of misfires last in seconds, and on the gas, the rpm where it's gone.
-local ROTARY_TAKES = {
-  a = { idleAt = 1000, brap = { idle = 0.1, overrun = 0.15, run = 0.11, gap = 0.05 }, pops = 0.05 },
-  b = { idleAt = 1050, brap = { idle = 0.06, overrun = 0.1, gas = 0.1, gasTo = 6000, run = 0.1, gap = 0.055 },
-    pops = 0.08 },
-  c = { idleAt = 1150, burst = 0.0047, rasp = 0.7,
-    brap = { idle = 0.03, overrun = 0.05, gas = 0.08, gasTo = 7800, run = 0.085, gap = 0.065, crack = 1.3 },
-    pops = 0.12 },
-}
-audio.ROTARY_TAKES = { "a", "b", "c" }
-audio.rotaryTake = "b"
+local ROTARY_BRAP = { idle = 0.06, overrun = 0.1, gas = 0.1, gasTo = 6000, run = 0.1, gap = 0.055 }
 
-function audio.rotaryVoice(rotors, take)
-  local t = ROTARY_TAKES[take] or ROTARY_TAKES.a
+function audio.rotaryVoice(rotors)
   local firing, levels = {}, {}
   -- Two turns of the shaft, as a piston engine's cycle is, so the loops fit the same.
   for i = 1, rotors * 2 do
@@ -729,25 +717,25 @@ function audio.rotaryVoice(rotors, take)
     levels[i] = 1 - ((i - 1) % rotors) * 0.06  -- the rotors aren't quite a matched pair
   end
   return {
-    key = rotors .. "rotary" .. take,
+    key = rotors .. "rotary",
     cylinders = rotors,
     rotary = true,
     rpms = { 1500, 4000, 7000 },
-    idleAt = t.idleAt,
+    idleAt = 1050,
     firing = firing,
     levels = levels,
     pipes = { 0.3, 0.9, 0.8, 0.42 },
     pipeScale = 1.2,
     noise = 0.35,
-    burst = t.burst or 0.0042,
+    burst = 0.0042,
     charge = 0.85,
     drive = 0.95,
     gain = 1,
-    rasp = t.rasp or 0.6,
+    rasp = 0.6,
     presence = 1,
     level = 1,
-    brap = t.brap,
-    pops = t.pops,
+    brap = ROTARY_BRAP,
+    pops = 0.08,
   }
 end
 
@@ -1155,10 +1143,6 @@ function audio.jobs()
   for _, spec in ipairs(garage) do
     local voice = audio.voiceOf(spec)
     if voice then addVoice(voice) end
-    -- Until a take is picked, every take is there to switch between.
-    if spec.rotary then
-      for _, take in ipairs(audio.ROTARY_TAKES) do addVoice(audio.voice(spec.cylinders, false, take)) end
-    end
     if TURBOS[spec.turbos] then addTurbo(spec.turbos) end
     if spec.sequential then addTurbo(1) end  -- the small one, alone low down
   end
@@ -1284,12 +1268,6 @@ function audio.load()
     for _, spec in ipairs(garage) do
       local voice = audio.voiceOf(spec)
       if voice and not audio.engines[voice.key] then audio.engines[voice.key] = engineLoops(voice) end
-      if spec.rotary then
-        for _, take in ipairs(audio.ROTARY_TAKES) do
-          local v = audio.voice(spec.cylinders, false, take)
-          if not audio.engines[v.key] then audio.engines[v.key] = engineLoops(v) end
-        end
-      end
       for _, count in ipairs({ spec.turbos, spec.sequential and 1 or nil }) do
         if TURBOS[count] and not audio.turbos[count] then
           audio.turbos[count] = loop("turbo" .. count)
@@ -1519,9 +1497,8 @@ end
 -- The voice a car's engine uses, or nil for an electric car: no cylinders.
 function audio.voiceOf(spec)
   if spec.cylinders == 0 then return nil end
-  local rotary = spec.rotary and audio.rotaryTake
-  local key = spec.cylinders .. (rotary and "rotary" .. rotary or spec.raceExhaust and "race" or "")
-  voices[key] = voices[key] or audio.voice(spec.cylinders, spec.raceExhaust, rotary)
+  local key = spec.cylinders .. (spec.rotary and "rotary" or spec.raceExhaust and "race" or "")
+  voices[key] = voices[key] or audio.voice(spec.cylinders, spec.raceExhaust, spec.rotary)
   return voices[key]
 end
 
