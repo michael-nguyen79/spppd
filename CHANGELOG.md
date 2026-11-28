@@ -24,6 +24,16 @@ one those rows don't show.
   a quick match's are cleared when you leave: neither lets anyone in.
 - The results buttons no longer run off the bottom on desktop.
 
+### Handling
+
+- Drifts hold on the gas after the handbrake comes off, instead of straightening up
+  within half a second. Keep the gas down with the stick at rest or countersteering:
+  the gas sets the angle, countersteer trims it. Lift, steer into the corner or boost to
+  come out. How long a car holds one depends on the car: about 3.5 s for TOFU RUNNER,
+  3 s for the rear-drive road cars, 2 s for the race cars and the lighter AWD cars,
+  1.5 s for the heavy AWD cars and 1 s for HOT HATCH. SPORT holds them too, a bit
+  shorter, after its handbrake swings the tail out.
+
 ### Radio
 
 - Freestyle's radio plays Opus files (.opus) where the system has libopusfile, which

@@ -15,6 +15,7 @@ return base.define({
   width = 2.2,
   rollBalance = 0.58,
   grip = 1.18,
+  driftHold = 1.6,
   looseGrip = 1.6,
   looseDrag = 0.6,
   cylinders = 8,

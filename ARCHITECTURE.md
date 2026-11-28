@@ -397,6 +397,7 @@ Set in `dynamics.ASSISTS`. `steer` and `caster` are real effects. Everything fro
 | `turn` (yaw pull towards the steering) | 7 | 0 | 0 | 0 |
 | `carry` (cornering scrub given back as speed) | 0.75 | 0 | 0 | 0 |
 | `drift` (handbrake starts a held drift) | 1 | 0 | 0 | 0 |
+| `hold` (the gas holds a let-go handbrake slide) | 1 | 0 | 0.75 | 0 |
 | `offroad` (loose-surface penalty forgiven) | 0.6 | 0 | 0.14 | 0 |
 | `brake`, `shift` multipliers | 1.25, 0.5 | 1, 1 | 1, 1 | 1, 1 |
 | `tow` (slipstream pull, m/s²) | 0.9 | 0 | 0 | 0 |
@@ -563,6 +564,8 @@ in stages:
 6. **Hold:** with the handbrake held and the steering into the slide, the tail is
    sprung and damped towards `-steer × 0.7` rad. This replaced a catch that collapsed
    the slide about every 1.6 s.
+7. **Held on the gas:** after the handbrake is let go, the same spring keeps running,
+   blended over the stages above by `c.hold`, while the driver holds the drift (below).
 
 The result is eased in over 60 ms so corrections never snap, except with the handbrake
 held, when it applies instantly or a fast drift would spin first.
@@ -572,6 +575,20 @@ held, when it applies instantly or a fast drift would spin first.
 range, weakens the caster, cuts rear grip by up to 55% and cuts handbrake force by up
 to 85%, so the tail slides rather than locks. Key and arrow steering winds on up to 1.5
 times faster in a drift.
+
+`c.hold` (0 to 1) carries a drift past the handbrake. It arms when the handbrake is
+let go above 9 m/s with more than 15° of slip, on a tier with `hold`, so the AI (which
+never uses the handbrake) and plain cornering never get one. While the throttle is at
+least half down, the slip is over 8°, boost is off and the steering isn't into the
+corner (at rest or countersteering, as on a real car), it falls by `1 / (driftHold × hold)` per second: the car's `driftHold` is about
+how many seconds a drift lasts on ARCADE (TOFU RUNNER 4, the rear-drive road cars 3.1,
+the race cars 1.9, the AWD cars 1.6-2.1, HOT HATCH 1). Otherwise it falls at 1.5/s, or
+0.7/s with harder damping when countersteered, or the car's rotation carries it out the
+other side. The spring aims for `0.7 × (0.5 + 0.5 × throttle)` rad, trimmed by up to
+half with countersteer, so the gas sets the angle. It is at full strength until `c.hold`
+is down to 0.4, then fades, and aims for straight once the drift is no longer held. While it's up, the slip limit
+stays at 40°, the turn help and caster stand back, and a SPORT car's rear tyres lose up
+to 41% of their grip (ARCADE's `c.drift` waits for the hold, so it keeps its full cut).
 
 ### Vehicle specs
 

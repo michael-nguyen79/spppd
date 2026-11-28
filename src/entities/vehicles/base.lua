@@ -18,6 +18,7 @@ local DEFAULTS = {
   peakSlip = 0.15,      -- slip angle at peak grip (rad)
   looseGrip = 1.0,      -- multiplier on grass and gravel
   looseDrag = 1.0,      -- share of the off-road speed penalty this car pays, 1 at most
+  driftHold = 2,        -- seconds the gas holds a drift once the handbrake is let go (arcade)
   -- Drivetrain
   -- These set the sound only.
   cylinders = 8,        -- more is rougher; 0 is electric

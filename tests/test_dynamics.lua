@@ -187,7 +187,8 @@ h.describe("dynamics", function()
       print(string.format("        %-15s %.0f deg, keeps %.0f%%, straight in %.2fs",
         spec.name, math.deg(slide), kept * 100, recovered or -1))
       h.assertBetween(math.deg(slide), 25, 65, "drift angle")
-      h.assertTrue(kept >= 0.85, "scrubbed too much speed: " .. kept)
+      -- The gas holds the drift through that second, which scrubs a little more.
+      h.assertTrue(kept >= 0.83, "scrubbed too much speed: " .. kept)
       h.assertTrue(recovered ~= nil and recovered < 1, "did not straighten up by itself")
       h.assertTrue(s.vx > 0, "ended up going backwards")
     end)
@@ -360,6 +361,98 @@ h.describe("dynamics", function()
     end)
   end
 
+  -- A handbrake entry at 30 m/s, let go, then held on the gas with the stick at rest.
+  local holdSteer = 0
+  local function letGo(spec, assist)
+    local s = sim(spec, assist)
+    s.vx = 30
+    for _ = 1, 0.3 / DT do s:step(input({ steer = 0.6, throttle = 0.5 })) end
+    for _ = 1, 0.5 / DT do s:step(input({ steer = 1, handbrake = true })) end
+    return s
+  end
+
+  -- Seconds the slide stays past 20 degrees once let go.
+  local function heldFor(spec, assist)
+    local s = letGo(spec, assist)
+    local side = s.c.beta > 0 and 1 or -1
+    local t = 0
+    for i = 1, 6 / DT do
+      s:step(input({ throttle = 1, steer = holdSteer }))
+      if math.abs(s.c.beta) > math.rad(20) and s.c.beta * side > 0 then t = i * DT end
+    end
+    return t, speedOf(s)
+  end
+
+  for _, spec in ipairs(garage) do
+    h.it(spec.name .. " holds a drift on the gas once the handbrake is let go", function()
+      local arcade, speed = heldFor(spec, "arcade")
+      local sport = heldFor(spec, "sport")
+      print(string.format("        %-15s %s held %.2fs (sport %.2fs), %.0f m/s left",
+        spec.name, spec.drive, arcade, sport, speed))
+      h.assertBetween(arcade, spec.driftHold * 0.8, spec.driftHold * 1.2, "arcade hold")
+      h.assertBetween(sport, spec.driftHold * 0.55, arcade * 1.1, "sport hold")
+      h.assertTrue(speed > 15, "scrubbed the speed away: " .. speed)
+    end)
+
+    h.it(spec.name .. " lets go of a held drift cleanly", function()
+      -- Lift, steer into the corner, lift while countersteering, or light the
+      -- boost, a second into the hold.
+      local cases = {
+        { "lift", { throttle = 0, steer = holdSteer } },
+        { "steer out", { throttle = 1, steer = 0.7 } },
+        { "countersteer", { throttle = 0, steer = -0.6 } },
+        { "boost", { throttle = 1, steer = 0, boost = true } },
+      }
+      for _, case in ipairs(cases) do
+        local s = letGo(spec, "arcade")
+        for _ = 1, 1 / DT do s:step(input({ throttle = 1, steer = holdSteer })) end
+        local side = s.c.beta > 0 and 1 or -1
+        local swing, jump, last, straight = 0, 0, nil, nil
+        for i = 1, 3 / DT do
+          local r = s.r
+          s:step(input(case[2]))
+          case[2].boost = false
+          local yawAccel = (s.r - r) / DT
+          if last then jump = math.max(jump, math.abs(yawAccel - last)) end
+          last = yawAccel
+          if s.c.beta * side < 0 then swing = math.max(swing, math.abs(s.c.beta)) end
+          if not straight and math.abs(s.c.beta) < math.rad(5) and math.abs(s.r) < 0.3 then straight = i * DT end
+        end
+        h.assertTrue(jump < 4, case[1] .. " yaw kick in one step " .. jump)
+        if case[1] == "countersteer" then
+          -- Held against the slide, the car turns the other way, as it does
+          -- caught straight off the handbrake (10-14 degrees).
+          h.assertTrue(swing < math.rad(16), case[1] .. " swung " .. math.deg(swing))
+        else
+          h.assertTrue(swing < math.rad(8), case[1] .. " swung " .. math.deg(swing))
+          h.assertTrue(straight ~= nil and straight < 1.5, case[1] .. " still sliding")
+        end
+      end
+    end)
+  end
+
+  h.it("rear drive holds a drift longest, front drive shortest", function()
+    local by, n = { RWD = 0, AWD = 0, FWD = 0 }, { RWD = 0, AWD = 0, FWD = 0 }
+    local tofu = heldFor(garage.byId("tofu_runner"), "arcade")
+    local hatch = heldFor(garage.byId("hot_hatch"), "arcade")
+    for _, spec in ipairs(garage) do
+      local t = heldFor(spec, "arcade")
+      by[spec.drive], n[spec.drive] = by[spec.drive] + t, n[spec.drive] + 1
+      if spec.id ~= "tofu_runner" then h.assertTrue(t < tofu, spec.name .. " outlasts TOFU RUNNER") end
+      if spec.id ~= "hot_hatch" then h.assertTrue(t > hatch, spec.name .. " gives up before HOT HATCH") end
+    end
+    local rwd, awd, fwd = by.RWD / n.RWD, by.AWD / n.AWD, by.FWD / n.FWD
+    h.assertTrue(rwd > awd and awd > fwd, string.format("RWD %.2f AWD %.2f FWD %.2f", rwd, awd, fwd))
+  end)
+
+  h.it("the AI and plain cornering never get a held drift", function()
+    -- Hard cornering with no handbrake leaves the hold alone.
+    local s = sim(garage.byId("tofu_runner"), "arcade")
+    s.vx = 35
+    for _ = 1, 3 / DT do s:step(input({ steer = 1, throttle = 1, keyboard = true })) end
+    h.assertEq(s.c.hold, 0, "hold without a handbrake")
+  end)
+
   for _, spec in ipairs(garage) do
     h.it(spec.name .. " comes out of a drift without a snap or a fishtail", function()
       for _, case in ipairs({ { 0, 0 }, { 0, 1 }, { 0.5, 1 } }) do
@@ -469,6 +562,11 @@ h.describe("dynamics", function()
       end
       for _, field in ipairs({ "turn", "carry", "drift" }) do
         h.assertEq(assist[field], 0, name .. " " .. field)
+      end
+      -- SPORT's gas holds a let-go handbrake slide, more mildly than ARCADE's.
+      if name == "sim" then h.assertEq(assist.hold, 0, "sim hold") end
+      if name == "sport" then
+        h.assertTrue(assist.hold > 0 and assist.hold < dynamics.ASSISTS.arcade.hold, "sport hold")
       end
       local s = sim(garage[1], name)
       s.vx = 30
