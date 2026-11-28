@@ -454,7 +454,12 @@ local function steps()
     expect(not radio.isPlaying(), "no radio in the menus")
     clearMusic()
     writeSong("one.wav")
-    writeSong("two.wav")
+    -- An Opus song where it can be played, to hear it play, end and move on.
+    if require("src.opus").available then
+      love.filesystem.write("music/two.opus", love.filesystem.read("tests/tone.opus"))
+    else
+      writeSong("two.wav")
+    end
     settings.radioVolume = 0.6
     flow.toast = rm.setToast
     rm.setToast = function(text, ...)

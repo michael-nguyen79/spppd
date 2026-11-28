@@ -2,12 +2,13 @@
 -- in the music folder of the save directory, shuffled and non-stop. Songs are
 -- streamed from disk, because a whole album won't fit in memory decoded.
 local settings = require("src.settings")
+local opus = require("src.opus")
 
 local radio = { tracks = {} }
 
 local DIR = "music"
 local TITLE_MAX = 30
-local FORMATS = { mp3 = true, ogg = true, oga = true, flac = true, wav = true }
+local FORMATS = { mp3 = true, ogg = true, oga = true, flac = true, wav = true, opus = opus.available }
 
 local source         -- the song playing, if any
 local current        -- its file name
@@ -73,7 +74,13 @@ local function playNext()
       if #queue == 0 then return end
     end
     local name = table.remove(queue, 1)
-    local ok, opened = pcall(love.audio.newSource, DIR .. "/" .. name, "stream")
+    local path = DIR .. "/" .. name
+    local ok, opened
+    if name:lower():match("%.opus$") then
+      ok, opened = pcall(opus.newSong, path)
+    else
+      ok, opened = pcall(love.audio.newSource, path, "stream")
+    end
     if ok then
       source, current = opened, name
       source:setVolume(settings.radioVolume)
@@ -129,6 +136,7 @@ end
 
 -- Moves on when a song ends. Returns a song's title the once, to show it.
 function radio.update()
+  if source and source.update then source:update() end
   if on and not paused and source and not source:isPlaying() then playNext() end
   local title = announce
   announce = nil

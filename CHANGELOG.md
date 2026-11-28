@@ -24,6 +24,11 @@ one those rows don't show.
   a quick match's are cleared when you leave: neither lets anyone in.
 - The results buttons no longer run off the bottom on desktop.
 
+### Radio
+
+- Freestyle's radio plays Opus files (.opus) where the system has libopusfile, which
+  most Linux desktops do. Elsewhere they're left out, as before.
+
 ### Server
 
 - The relay takes track votes (`event|pick`) and START NOW (`event|ready`), and adds
