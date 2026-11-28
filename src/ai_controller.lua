@@ -10,6 +10,7 @@ local M = config.METER
 local abs, min, max, atan, cos, sin = math.abs, math.min, math.max, math.atan, math.cos, math.sin
 local REV_AIM = 0.68  -- throttle that settles the revs in the middle of the launch window
 local MAX_PLAN_ACCEL = 9  -- m/s^2; past this the tyres can't deliver it out of a corner
+local AI_GRIP_SHARE = 0.955  -- of the grip a car really holds in a steady corner
 
 function AI.new(track, car, opts)
   opts = opts or {}
@@ -34,7 +35,9 @@ function AI.new(track, car, opts)
   local top = min(95, dynamics.gearingTopSpeed(spec))
   local accel = min(MAX_PLAN_ACCEL, dynamics.peakPower(spec) / (spec.mass * 28))
   local handling = car.model.assist
-  local mu = spec.grip * handling.grip * 0.92 * self.skill
+  -- A car's corners depend on more than its tyres (axle balance, diff, aero),
+  -- so plan from what it really holds.
+  local mu = dynamics.cornerGrip(spec, car.assist) * AI_GRIP_SHARE * self.skill
   self.profile = track:speedProfile({
     mu = mu,
     vmax = top,

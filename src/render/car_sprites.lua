@@ -356,6 +356,11 @@ local function bodyOutline(style, hl, hw)
   return smoothOutline(style.outline)
 end
 
+-- Whether there's a body of this name to draw.
+function sprites.hasStyle(name)
+  return STYLES[name] ~= nil
+end
+
 -- Every filled polygon of a car as flat coordinates in sprite px, for the tests.
 function sprites.polygons(spec)
   local style = STYLES[spec.bodyStyle] or STYLES.sedan

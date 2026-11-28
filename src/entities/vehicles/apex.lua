@@ -1,35 +1,24 @@
-local base = require("src.entities.vehicles.base")
-
 -- A low front-mid-engined coupe with a twin-rotor engine and two turbos that come
 -- in one after the other. The rotors and the turbos' order set the sound only.
-return base.define({
+return {
   id = "apex",
   name = "APEX",
   blurb = "Two rotors, two turbos, one after the other. Revs like a siren.",
-  bodyStyle = "rotary",
-  color = { 0.94, 0.94, 0.92 },
-  mass = 1280,
-  weightFront = 0.5,
-  cgHeight = 0.46,
-  wheelbase = 2.43,
-  track = 1.46,
-  length = 4.29,
-  width = 1.76,
-  rollBalance = 0.52,
-  grip = 1.24,
-  driftHold = 3.1,
-  looseDrag = 0.9,
-  cylinders = 2,        -- rotors
-  rotary = true,
-  turbos = 2,
-  sequential = true,
-  peakTorque = 400,
-  redline = 8500,
-  gears = { 3.48, 2.02, 1.39, 1.0, 0.75 },
-  finalDrive = 4.1,
-  dragArea = 0.66,
-  liftArea = 0.26,
-  brakeG = 1.4,
-  steerSpeed = math.rad(450),
-  boostPower = 140000,
-})
+  chassis = {
+    mass = 1280, weightFront = 0.5, cgHeight = 0.46, wheelbase = 2.43, track = 1.46,
+    length = 4.29, width = 1.76, inertiaScale = 0.94,
+  },
+  suspension = { rollBalance = 0.52 },
+  tyres = { frontGrip = 1.23, rearGrip = 1.25, looseDrag = 0.9 },
+  engine = { curve = "turbo", peakTorque = 400, redline = 8500, spool = 0.3 },
+  drivetrain = {
+    gears = { 3.48, 2.02, 1.39, 1, 0.75 }, finalDrive = 4.1, diff = "lsd", lsdLock = 0.3,
+  },
+  aero = { dragArea = 0.66, liftArea = 0.26 },
+  brakes = { brakeG = 1.4 },
+  steering = { speed = 450 },
+  boost = { power = 140000 },
+  handling = { driftHold = 3.1 },
+  sound = { cylinders = 2, turbos = 2, rotary = true, sequential = true },
+  looks = { body = "rotary", color = { 0.94, 0.94, 0.92 } },
+}

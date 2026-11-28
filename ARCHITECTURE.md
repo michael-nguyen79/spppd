@@ -123,7 +123,7 @@ src/
   world.lua               Box2D world, barriers, impact events
   entities/car.lua        A car: Box2D body plus dynamics model
   entities/garage.lua     The car list, in menu order
-  entities/vehicles/      base.lua defaults, plus one file per car
+  entities/vehicles/      schema.lua checks and fills in car files; one plain-data file per car (CARS.md)
 
   ai_controller.lua       AI driver
   race_manager.lua        The running session
@@ -374,9 +374,9 @@ revs, filtered accelerations, boost state, and per-wheel loads and slips.
 3. Slip angle `beta` and its rate.
 4. Stability control and drift moments.
 5. Vertical load on each wheel.
-6. Gearbox and drive force.
-7. For each wheel: grip, tyre forces, brakes, ABS, traction control, friction circle,
-   rolling resistance.
+6. Gearbox and drive force, then each driven wheel's share of it from the diff.
+7. For each wheel: grip, tyre forces, brakes, ABS, traction control, a locked diff's
+   pull, friction circle, a rear tyre breaking away or biting again, rolling resistance.
 8. Aero drag, then the arcade push terms: carry, tow, launch and boost.
 9. Filter `ax`, `ay` for the next step's weight transfer.
 
@@ -388,7 +388,7 @@ Set in `dynamics.ASSISTS`. `steer` and `caster` are real effects. Everything fro
 | | ARCADE | FULL | SPORT | SIM |
 | --- | --- | --- | --- | --- |
 | Selectable | Yes, default (EASY is this with 1.5× `grip`) | No | Yes | Yes |
-| `tc`, `abs`, `esc` | 1, 1, 0.7 | 1, 1, 1 | 0.8, 1, 0.5 | 0, 0, 0 |
+| `tc`, `abs`, `esc` | 0.9, 1, 0.7 | 1, 1, 1 | 0.8, 1, 0.5 | 0, 0, 0 |
 | `steer`, `caster` | 1, 0.85 | 1, 0.85 | 0.9, 0.75 | 0, 0.35 |
 | `grip` | 1.3 | 1 | 1 | 1 |
 | `tyreC` (lower keeps more grip past the peak) | 1.15 | 1.35 | 1.35 | 1.35 |
@@ -401,6 +401,11 @@ Set in `dynamics.ASSISTS`. `steer` and `caster` are real effects. Everything fro
 | `offroad` (loose-surface penalty forgiven) | 0.6 | 0 | 0.14 | 0 |
 | `brake`, `shift` multipliers | 1.25, 0.5 | 1, 1 | 1, 1 | 1, 1 |
 | `tow` (slipstream pull, m/s²) | 0.9 | 0 | 0 | 0 |
+| `slideDrop` (grip a broken-away rear tyre loses) | 0.03 | 0.04 | 0.05 | 0.06 |
+| `push` (turn help held to what the fronts carry) | 1 | 0 | 0 | 0 |
+
+ARCADE's `tc` is 0.9 rather than 1, so a strong rear-drive car can steer a little on
+the throttle.
 
 EASY is ARCADE with `grip` times `dynamics.EASY_GRIP` (1.5, so 1.95) and nothing else
 changed. It's a hand against the computer: AI cars drive ARCADE beside it, and online it
@@ -460,18 +465,32 @@ Fy        = -maxForce × sin(C × atan(B × alpha))            Pacejka shape
 B         = tan(π / 2C) / peakSlip                          peak at peakSlip
 ```
 
+Each axle has its own tyres: `grip` and `peakSlip` come from `frontGrip`/`rearGrip`
+and `frontPeakSlip`/`rearPeakSlip`, which default to the car's `grip` and `peakSlip`.
+
 `Fy` is clamped to what would stop lateral motion within one step, which prevents
 jitter at low speed. Past the peak a tyre keeps `sin(C × π/2)` of its grip: about 0.85
 at the realistic `C` and 0.97 on ARCADE, which is much of why ARCADE slides are easy.
 
+**Breaking away:** a rear tyre pushed past twice its peak slip angle, or 20% past its
+friction circle, breaks away. It then slides on `1 - slideDrop` of its grip until its
+slip is back under 1.2 × the peak with nothing over the circle, easing between the two
+at 14/s. The two thresholds stop it flickering. The fronts already lose grip past the
+peak, and losing more there would only make the car plough. A handbrake or a drift
+sets the tail's grip itself, so neither breaks away, and a steady corner at the limit
+never gets that far.
+
 Longitudinal demand then goes through these stages in order:
 
-1. Drive share by layout. AWD splits by `awdFront`.
+1. Drive share by layout. AWD splits by `awdFront`. Then the diff shares each
+   driven axle's drive between its wheels (see Powertrain).
 2. Braking by `brakeBias`, plus handbrake force on the rears.
 3. ABS: limits the brake force so spare friction remains for steering. A wheel locked
    by the handbrake is exempt.
 4. Traction control: limits drive to the spare friction.
-5. **Friction circle:** if `sqrt(Fx² + Fy²) > maxForce`, both axes scale down, so a
+5. A locked diff drives the inside wheel along and holds the outside one back, by
+   `3 × load × (vx - wheel's own speed) / vx`, up to 60% of its grip.
+6. **Friction circle:** if `sqrt(Fx² + Fy²) > maxForce`, both axes scale down, so a
    spinning or locked tyre loses side grip too.
 
 `w.slide` (0 to 1) and `w.spin` report how far past the limit a tyre is. They're used
@@ -481,7 +500,7 @@ for sound, smoke and the HUD, and have no effect on forces.
 
 ```
 downforce = 0.5 × 1.2 × liftArea × v²
-static    = (weight + downforce) split by weightFront
+static    = weight split by weightFront, downforce by aero front (weightFront unless set)
 longShift = mass × ax × cgHeight / wheelbase / 2 × transfer
 latTotal  = mass × ay × cgHeight / track × transfer, split by rollBalance
 ```
@@ -491,8 +510,16 @@ stands in for suspension. Each wheel keeps at least 120 N.
 
 ### Powertrain
 
-- **Torque curve:** a piston engine peaks at 60% of redline. A motor (`spec.motor`) is
-  flat to 30% and then constant power.
+- **Torque curve:** a piston engine peaks at 60% of redline. A `turbo` curve has the
+  same top end, so the same peak power, and much more from 30 to 60%. A motor
+  (`curve = "motor"`, `spec.motor`) is flat to 30% and then constant power.
+- **Spool:** a turbo with `spool` comes on boost over that many seconds of throttle and
+  drops off it at 4/s on a lift. Off boost it makes 65% of its torque.
+- **Diffs:** `even` gives each wheel half, as before there were diffs. `open` gives
+  both wheels what the lighter one can take (85% of its grip), and traction control
+  gives the rest back. `lsd` shares `0.5 × (1 - lsdLock) + lsdLock × wheel load / axle
+  load` on the gas only, so a lift stays calm; on AWD it's on the rear axle only.
+  `locked` shares by load all the time, and pulls (see Tyres).
 - **Revs:** follow `max(wheel-coupled rpm, clutch-slip target)` with a rate of 14/s.
   The clutch target holds a launching engine near 48% of redline. A motor has no
   clutch and its torque is read directly from wheel speed.
@@ -584,41 +611,61 @@ corner (at rest or countersteering, as on a real car), it falls by `1 / (driftHo
 how many seconds a drift lasts on ARCADE (TOFU RUNNER 4, the rear-drive road cars 3.1,
 the race cars 1.9, the AWD cars 1.6-2.1, HOT HATCH 1). Otherwise it falls at 1.5/s, or
 0.7/s with harder damping when countersteered, or the car's rotation carries it out the
-other side. The spring aims for `0.7 × (0.5 + 0.5 × throttle)` rad, trimmed by up to
+other side. The spring aims for `angle × (0.5 + 0.5 × throttle)` rad, trimmed by up to
 half with countersteer, so the gas sets the angle. It is at full strength until `c.hold`
 is down to 0.4, then fades, and aims for straight once the drift is no longer held. While it's up, the slip limit
 stays at 40°, the turn help and caster stand back, and a SPORT car's rear tyres lose up
 to 41% of their grip (ARCADE's `c.drift` waits for the hold, so it keeps its full cut).
 
+`angle` is 0.7 rad × the car's `driftAngle` × up to 12%
+more or less for its power against its weight (200 W/kg is the car's own angle, twice
+or half that the most or least), and a handbrake drift is sprung to the same angle.
+
 ### Vehicle specs
 
-`base.define` fills in defaults, so a vehicle file only states what's different. It
-also derives `brakeForce` and `inertia` unless a file sets its own.
+Each car is a plain-data file: one table in sections (`chassis`, `suspension`,
+`tyres`, `engine`, `drivetrain`, `aero`, `brakes`, `steering`, `boost`, `handling`,
+`sound`, `looks`), with angles in degrees and no code. `schema.define` checks it, with
+one error naming the car and every bad field (unknown keys, types, ranges, choices,
+gears that don't get taller, a motor with cylinders). It fills in defaults and
+flattens the sections into the spec everything else reads, under the names it has
+always had (`spec.mass`, `spec.steerLock` in radians, `spec.bodyStyle`...). It also
+works out `brakeForce`, `inertia` (from the size, times 0.93 for a `mid` layout, unless
+a file sets its own), `aeroFront`, each axle's grip, and `grip` as their average
+weighed by `weightFront`. CARS.md describes every field; `_template.lua` lists them
+all.
 `garage` order matters: settings save a position in that list, so new cars go on the
-end.
+end of `FILES`.
 
-| # | Car | Body | Drive | kg | kW | N·m | Gears | Gearing limit km/h | Engine sound | Boost kW |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | HOT HATCH | hatch | FWD | 1380 | 239 | 400 | 6 | 266 | 4, 1 turbo | 110 |
-| 2 | 4WD MONSTER | sedan | AWD | 1540 | 281 | 470 | 6 | 253 | 5, 1 turbo | 130 |
-| 3 | ROCKET | coupe | RWD | 1500 | 360 | 540 | 6 | 320 | 6, 2 turbos | 150 |
-| 4 | SAMURAI | offroad | AWD | 1950 | 349 | 660 | 6 | 275 | 8 | 130 |
-| 5 | BIG BULL | suv | AWD | 2250 | 453 | 780 | 6 | 303 | 8, 2 turbos | 150 |
-| 6 | MUSCLE MONSTER | muscle | RWD | 1980 | 470 | 860 | 6 | 338 | 8, supercharged | 190 |
-| 7 | CYBER | fastback | AWD | 2160 | 774 | 1510 | 1 | 321 | Electric | 150 |
-| 8 | TOFU RUNNER | notch | RWD | 1040 | 175 | 250 | 6 | 311 | 4 | 90 |
-| 9 | WEDGE | wedge | RWD | 1520 | 435 | 600 | 6 | 343 | 12 | 170 |
-| 10 | QUAD TURBO | hyper | AWD | 1950 | 683 | 1250 | 7 | 328 | 16, 4 turbos | 190 |
-| 11 | BAJA BEAST | truck | AWD | 2900 | 466 | 880 | 8 | 415 | 8, supercharged | 210 |
-| 12 | OPEN WHEELER | formula | RWD | 920 | 502 | 470 | 8 | 337 | 6 race, 1 turbo | 120 |
-| 13 | FORMULA KID | formula | RWD | 640 | 154 | 250 | 6 | 223 | 4 race, 1 turbo | 90 |
-| 14 | SMILEY | roadster | RWD | 960 | 150 | 234 | 6 | 278 | 4 | 90 |
-| 15 | APEX | rotary | RWD | 1280 | 290 | 400 | 5 | 344 | 2 rotors, 2 sequential turbos | 140 |
+| # | Car | Body | Drive | Diff | kg | kW | N·m | Curve | Gears | Gearing limit km/h | Engine sound | Boost kW |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | HOT HATCH | hatch | FWD | lsd | 1380 | 239 | 400 | turbo | 6 | 266 | 4, 1 turbo | 110 |
+| 2 | 4WD MONSTER | sedan | AWD | lsd | 1540 | 311 | 520 | turbo | 6 | 253 | 4, 1 turbo | 130 |
+| 3 | ROCKET | coupe | RWD | lsd | 1500 | 360 | 540 | turbo | 6 | 320 | 6, 2 turbos | 150 |
+| 4 | SAMURAI | offroad | AWD | open | 1950 | 349 | 660 | piston | 6 | 275 | 8 | 130 |
+| 5 | BIG BULL | suv | AWD | lsd | 2250 | 453 | 780 | turbo | 6 | 303 | 8, 2 turbos | 150 |
+| 6 | MUSCLE MONSTER | muscle | RWD | lsd | 1980 | 601 | 1100 | piston | 6 | 338 | 8, supercharged | 190 |
+| 7 | CYBER | fastback | AWD | open | 2160 | 774 | 1510 | motor | 1 | 321 | Electric | 150 |
+| 8 | TOFU RUNNER | notch | RWD | lsd | 1040 | 175 | 250 | piston | 6 | 311 | 4 | 90 |
+| 9 | WEDGE | wedge | RWD | lsd | 1520 | 435 | 600 | piston | 6 | 343 | 12 | 170 |
+| 10 | QUAD TURBO | hyper | AWD | lsd | 1950 | 683 | 1250 | turbo | 7 | 374 | 16, 4 turbos | 190 |
+| 11 | BAJA BEAST | truck | AWD | locked | 2900 | 466 | 880 | piston | 8 | 415 | 8, supercharged | 210 |
+| 12 | OPEN WHEELER | formula | RWD | lsd | 920 | 502 | 470 | turbo | 8 | 337 | 6 race, 1 turbo | 120 |
+| 13 | FORMULA KID | formula | RWD | lsd | 640 | 154 | 250 | turbo | 6 | 223 | 4 race, 1 turbo | 90 |
+| 14 | SMILEY | roadster | RWD | lsd | 960 | 150 | 234 | piston | 6 | 278 | 4 | 90 |
+| 15 | APEX | rotary | RWD | lsd | 1280 | 290 | 400 | turbo | 5 | 344 | 2 rotors, 2 sequential turbos | 140 |
+
+Balance by car: ROCKET, WEDGE, QUAD TURBO, OPEN WHEELER and MUSCLE MONSTER have wider
+rear tyres than front (2-6% more grip); OPEN WHEELER (0.4) and QUAD TURBO (0.4) put
+less of their downforce on the front than their weight, and ROCKET much less (0.3).
+WEDGE, QUAD TURBO and OPEN WHEELER are `mid`; ROCKET is `rear`. Turbo cars spool in
+0.1 s (OPEN WHEELER) to 0.35 s (QUAD TURBO).
 
 "Gearing limit" is redline in top gear. Drag stops most cars before that, and BAJA
-BEAST well before it. `cylinders`, `turbos`, `supercharged`, `raceExhaust`, `rotary` and
-`sequential` change the sound and nothing else. A `rotary` car's `cylinders` are its
-rotors, and `sequential` turbos are heard one alone, then both. `motor` does change the physics.
+BEAST well before it. The `sound` section (`cylinders`, `turbos`, `supercharged`,
+`raceExhaust`, `rotary`, `sequential`) changes the sound and nothing else. A `rotary`
+car's `cylinders` are its rotors, and `sequential` turbos are heard one alone, then
+both. `engine.curve` does change the physics.
 
 ### Car stats
 
@@ -776,10 +823,15 @@ step. Each driver has a `skill`, usually between 0.8 and 1.
 
 | Parameter | Value |
 | --- | --- |
-| `mu` | `spec.grip × tier grip × 0.92 × skill` |
+| `mu` | `cornerGrip × 0.955 × skill` |
 | `vmax` | `min(95, gearing limit)` m/s |
 | `brake` | `0.72 × spec.grip × tier grip × g` |
 | `accel` | `min(9, peakPower / (mass × 28))` |
+
+`dynamics.cornerGrip(spec, tier)` is the sideways grip the car really holds in a
+steady full-lock corner at 30 m/s, run once through the model and kept. A car's
+corners depend on its whole balance (axle grip, diff, aero, layout), not just `grip`,
+so the AI plans from what the car does.
 
 **Steering** is pure pursuit. The target is on the racing line
 `clamp(0.62 × speed + 5, 9, 46)` metres ahead, shifted sideways by the overtaking

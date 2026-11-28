@@ -1,0 +1,266 @@
+-- What a car file may say, and how it becomes the spec the game drives.
+--
+-- A car file is plain data: one table, grouped into sections, with angles in
+-- degrees and no code. `schema.define` checks it, fills in what it leaves out,
+-- and flattens it into the spec everything else reads (`spec.mass`,
+-- `spec.steerLock` in radians, `spec.bodyStyle`...). CARS.md describes every
+-- field and what it does to the feel; `_template.lua` lists them all.
+local config = require("src.config")
+
+local schema = {}
+
+local RAD = math.pi / 180
+
+-- The bodies the renderer can draw: car_sprites' styles and car_plans' plans.
+schema.BODIES = {
+  "sedan", "coupe", "hatch", "wedge", "offroad", "suv", "roadster", "rotary",
+  "muscle", "fastback", "notch", "hyper", "formula", "truck",
+}
+schema.DRIVES = { "RWD", "FWD", "AWD" }
+schema.CURVES = { "piston", "turbo", "motor" }
+schema.LAYOUTS = { "front", "mid", "rear" }
+schema.DIFFS = { "even", "open", "lsd", "locked" }
+
+-- How the engine's place in the car sets its yaw inertia, against a box of its
+-- size: a mid engine keeps the weight near the middle, so the car turns sooner.
+-- A rear engine hangs out past the axle, so it doesn't: what it does is put the
+-- weight on the back, which `weightFront` says.
+schema.LAYOUT_INERTIA = { front = 1, mid = 0.93, rear = 1 }
+schema.TURBOS = { 0, 1, 2, 4 }
+
+-- Each field: the name it has in the spec, its default, and what it may be.
+-- `min`/`max` bound numbers; `oneOf` lists the allowed values; `deg` converts
+-- degrees to radians. A default of `nil` means the field is optional and the
+-- spec works it out (see `derive`).
+local SECTIONS = {
+  { name = "chassis", fields = {
+    { "mass", default = 1400, min = 200, max = 6000 },             -- kg
+    { "weightFront", default = 0.52, min = 0.3, max = 0.7 },       -- share of the weight on the front axle
+    { "cgHeight", default = 0.52, min = 0.1, max = 1.5 },          -- m
+    { "wheelbase", default = 2.65, min = 1.5, max = 5 },           -- m
+    { "track", default = 1.6, min = 1, max = 2.5 },                -- m, between the wheels across
+    { "length", default = 4.5, min = 2, max = 8 },                 -- m, also the body's size on screen
+    { "width", default = 1.85, min = 1, max = 3 },                 -- m
+    { "inertia", optional = true, min = 100, max = 30000 },        -- kg m^2; worked out from the size if left out
+    { "layout", default = "front", oneOf = schema.LAYOUTS },       -- where the engine sits
+    { "inertiaScale", optional = true, min = 0.5, max = 1.5 },     -- overrides what the layout does to the inertia
+  } },
+  { name = "suspension", fields = {
+    { "rollBalance", default = 0.55, min = 0.2, max = 0.8 },       -- share of sideways load transfer on the front axle
+  } },
+  { name = "tyres", fields = {
+    { "grip", default = 1.1, min = 0.5, max = 2 },                 -- friction coefficient
+    { "peakSlip", default = 0.15, min = 0.05, max = 0.35 },        -- slip angle at peak grip (rad)
+    { "frontGrip", optional = true, min = 0.5, max = 2 },          -- each axle's own grip, for staggered tyres
+    { "rearGrip", optional = true, min = 0.5, max = 2 },
+    { "frontPeakSlip", optional = true, min = 0.05, max = 0.35 },
+    { "rearPeakSlip", optional = true, min = 0.05, max = 0.35 },
+    { "looseGrip", default = 1.0, min = 0.2, max = 2.5 },          -- grip multiplier on grass and gravel
+    { "looseDrag", default = 1.0, min = 0, max = 1 },              -- share of the off-road speed penalty this car pays
+  } },
+  { name = "engine", fields = {
+    { "curve", default = "piston", oneOf = schema.CURVES },        -- torque shape: piston, turbo or electric motor
+    { "peakTorque", default = 400, min = 30, max = 4000 },         -- Nm
+    { "redline", default = 7000, min = 1500, max = 25000 },        -- rpm
+    { "idleRpm", default = 900, min = 0, max = 4000 },
+    { "engineBrake", default = 900, min = 0, max = 6000 },         -- N held back off the throttle
+    { "spool", default = 0, min = 0, max = 1.5 },                  -- s for a turbo to come on boost
+  } },
+  { name = "drivetrain", fields = {
+    { "drive", default = "RWD", oneOf = schema.DRIVES },
+    { "awdFront", default = 0.4, min = 0.05, max = 0.95 },         -- AWD: share of the drive to the front
+    { "gears", default = { 3.6, 2.3, 1.7, 1.3, 1.03, 0.84 }, list = true, min = 0.2, max = 8 },
+    { "finalDrive", default = 3.6, min = 1, max = 10 },
+    { "reverseGear", default = 3.4, min = 0.5, max = 8 },
+    { "diff", default = "even", oneOf = schema.DIFFS },            -- how an axle shares its drive between its wheels
+    { "lsdLock", default = 0.3, min = 0, max = 1 },                -- how hard a limited-slip diff locks
+    { "efficiency", spec = "drivelineEfficiency", default = 0.88, min = 0.5, max = 1 },
+    { "wheelRadius", default = 0.33, min = 0.2, max = 0.7 },       -- m
+    { "shiftTime", default = 0.11, min = 0, max = 1 },             -- s
+  } },
+  { name = "aero", fields = {
+    { "dragArea", default = 0.68, min = 0.1, max = 3 },            -- Cd * A
+    { "liftArea", default = 0.15, min = 0, max = 5 },              -- downforce coefficient * A
+    { "front", spec = "aeroFront", optional = true, min = 0, max = 1 },  -- share of the downforce on the front axle
+  } },
+  { name = "brakes", fields = {
+    { "brakeG", default = 1.35, min = 0.5, max = 3 },              -- peak brake force as a multiple of the weight
+    { "bias", spec = "brakeBias", default = 0.64, min = 0.3, max = 0.9 },
+    { "handbrakeForce", default = 9000, min = 0, max = 40000 },    -- N
+  } },
+  { name = "steering", fields = {
+    { "lock", spec = "steerLock", default = 34, min = 10, max = 60, deg = true },     -- degrees
+    { "speed", spec = "steerSpeed", default = 420, min = 90, max = 1200, deg = true }, -- degrees per second
+  } },
+  { name = "boost", fields = {
+    { "power", spec = "boostPower", default = 150000, min = 0, max = 500000 },  -- W
+    { "time", spec = "boostTime", default = 3, min = 0.5, max = 10 },           -- s of boost in a full tank
+    { "cooldown", spec = "boostCooldown", default = 10, min = 1, max = 60 },    -- s to fill it when not sliding
+  } },
+  { name = "handling", fields = {
+    { "driftHold", default = 2, min = 0.2, max = 8 },              -- s the gas holds a drift after the handbrake (ARCADE)
+    { "driftAngle", default = 1, min = 0.5, max = 1.5 },           -- how wide a held drift runs
+  } },
+  -- These set the sound only.
+  { name = "sound", fields = {
+    { "cylinders", default = 8, min = 0, max = 16, integer = true },  -- 0 is electric; rotors for a rotary
+    { "turbos", default = 0, oneOf = schema.TURBOS },
+    { "supercharged", default = false, bool = true },
+    { "raceExhaust", default = false, bool = true },   -- a race engine's smooth wail
+    { "rotary", default = false, bool = true },
+    { "sequential", default = false, bool = true },    -- two turbos, the small one alone low down
+  } },
+  { name = "looks", fields = {
+    { "body", spec = "bodyStyle", default = "sedan", oneOf = schema.BODIES },
+    { "color", default = { 0.8, 0.1, 0.1 }, color = true },
+  } },
+}
+schema.SECTIONS = SECTIONS
+
+local TOP = { id = true, name = true, blurb = true }
+
+local function contains(list, v)
+  for _, x in ipairs(list) do
+    if x == v then return true end
+  end
+  return false
+end
+
+local function show(v)
+  if type(v) == "string" then return string.format("%q", v) end
+  return tostring(v)
+end
+
+local function copy(v)
+  if type(v) ~= "table" then return v end
+  local out = {}
+  for i, x in ipairs(v) do out[i] = x end
+  return out
+end
+
+-- The problem with one value, or nil.
+local function problem(f, v)
+  if f.bool then
+    if type(v) ~= "boolean" then return "must be true or false, got " .. show(v) end
+  elseif f.oneOf then
+    if not contains(f.oneOf, v) then
+      local names = {}
+      for i, x in ipairs(f.oneOf) do names[i] = show(x) end
+      return "must be one of " .. table.concat(names, ", ") .. ", got " .. show(v)
+    end
+  elseif f.color then
+    if type(v) ~= "table" or #v ~= 3 then return "must be { red, green, blue }" end
+    for _, x in ipairs(v) do
+      if type(x) ~= "number" or x < 0 or x > 1 then return "colours run from 0 to 1" end
+    end
+  elseif f.list then
+    if type(v) ~= "table" or #v < 1 or #v > 10 then return "must list 1 to 10 gear ratios" end
+    for i, x in ipairs(v) do
+      if type(x) ~= "number" or x < f.min or x > f.max then
+        return string.format("gear %d must be a number from %s to %s, got %s", i, f.min, f.max, show(x))
+      end
+      if i > 1 and x >= v[i - 1] then return string.format("gear %d must be taller (smaller) than gear %d", i, i - 1) end
+    end
+  else
+    if type(v) ~= "number" or v ~= v then return "must be a number, got " .. show(v) end
+    if v < f.min or v > f.max then return string.format("must be from %s to %s, got %s", f.min, f.max, show(v)) end
+    if f.integer and v % 1 ~= 0 then return "must be a whole number, got " .. show(v) end
+  end
+end
+
+-- Every problem with a car file, as a list of messages; empty when it's fine.
+function schema.check(data)
+  local errors = {}
+  local function bad(where, msg) errors[#errors + 1] = where .. " " .. msg end
+  if type(data) ~= "table" then return { "a car file must return a table" } end
+  if type(data.id) ~= "string" or not data.id:match("^[%w_]+$") or #data.id > 32 then
+    bad("id", "must be letters, digits and _ (32 at most), got " .. show(data.id))
+  end
+  if type(data.name) ~= "string" or #data.name == 0 or #data.name > 20 then
+    bad("name", "must be 1 to 20 characters, got " .. show(data.name))
+  end
+  if data.blurb ~= nil and type(data.blurb) ~= "string" then bad("blurb", "must be text") end
+
+  local known = {}
+  for _, section in ipairs(SECTIONS) do
+    known[section.name] = true
+    local given = data[section.name]
+    if given ~= nil and type(given) ~= "table" then
+      bad(section.name, "must be a table")
+    elseif given then
+      local fields = {}
+      for _, f in ipairs(section.fields) do
+        fields[f[1]] = true
+        local v = given[f[1]]
+        if v ~= nil then
+          local why = problem(f, v)
+          if why then bad(section.name .. "." .. f[1], why) end
+        end
+      end
+      for k in pairs(given) do
+        if not fields[k] then bad(section.name .. "." .. tostring(k), "isn't a field this section has") end
+      end
+    end
+  end
+  for k in pairs(data) do
+    if not known[k] and not TOP[k] then bad(tostring(k), "isn't a section a car file has") end
+  end
+
+  -- Fields that only make sense together.
+  if #errors == 0 then
+    local engine, sound = data.engine or {}, data.sound or {}
+    local motor = engine.curve == "motor"
+    local cylinders = sound.cylinders
+    if cylinders == nil then cylinders = 8 end
+    if motor ~= (cylinders == 0) then
+      bad("engine.curve", "must be \"motor\" exactly when sound.cylinders is 0")
+    end
+  end
+  return errors
+end
+
+-- Numbers the spec works out from the rest.
+local function derive(spec)
+  spec.motor = spec.curve == "motor"
+  spec.brakeForce = spec.mass * config.GRAVITY * spec.brakeG
+  local scale = spec.inertiaScale or schema.LAYOUT_INERTIA[spec.layout]
+  spec.inertia = spec.inertia or spec.mass * (spec.length ^ 2 + spec.width ^ 2) / 12 * 1.05 * scale
+  spec.aeroFront = spec.aeroFront or spec.weightFront
+  -- Each axle's tyres, and the grip of the car as a whole, weighed by the load
+  -- each axle carries, for the steering limit, stability control and the AI.
+  spec.frontGrip = spec.frontGrip or spec.grip
+  spec.rearGrip = spec.rearGrip or spec.grip
+  spec.frontPeakSlip = spec.frontPeakSlip or spec.peakSlip
+  spec.rearPeakSlip = spec.rearPeakSlip or spec.peakSlip
+  if spec.frontGrip ~= spec.grip or spec.rearGrip ~= spec.grip then
+    spec.grip = spec.frontGrip * spec.weightFront + spec.rearGrip * (1 - spec.weightFront)
+  end
+  return spec
+end
+
+-- The spec for a car file. Fails, naming the car and every bad field, if the
+-- file has mistakes.
+function schema.define(data)
+  local errors = schema.check(data)
+  if #errors > 0 then
+    local who = type(data) == "table" and type(data.id) == "string" and data.id or "?"
+    error("car " .. show(who) .. ": " .. table.concat(errors, "; "), 2)
+  end
+  local spec = { id = data.id, name = data.name, blurb = data.blurb }
+  for _, section in ipairs(SECTIONS) do
+    local given = data[section.name] or {}
+    for _, f in ipairs(section.fields) do
+      local v = given[f[1]]
+      if v == nil then v = f.default end
+      if v ~= nil then
+        v = copy(v)
+        if f.deg then v = v * RAD end
+        if f.convert then v = f.convert(v) end
+        spec[f.spec or f[1]] = v
+      end
+    end
+  end
+  return derive(spec)
+end
+
+return schema

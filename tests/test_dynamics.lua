@@ -606,7 +606,7 @@ h.describe("dynamics", function()
   end)
 
   h.it("rear-drive car with no assists breaks traction; assists stop it", function()
-    local spec = require("src.entities.vehicles.muscle_monster")
+    local spec = garage.byId("muscle_monster")
     local raw = sim(spec, "sim")
     local tamed = sim(spec, "full")
     raw.vx, tamed.vx = 12, 12
@@ -916,5 +916,232 @@ h.describe("easy handling", function()
       slide = math.max(slide, math.abs(s.c.beta))
     end
     h.assertTrue(math.deg(slide) > 20, string.format("slid %.0f deg", math.deg(slide)))
+  end)
+end)
+
+-- What each part of the handling added with diffs, per-axle tyres and turbos
+-- is for.
+h.describe("car character", function()
+
+  local function variant(spec, changes)
+    local copy = {}
+    for k, v in pairs(spec) do copy[k] = v end
+    for k, v in pairs(changes) do copy[k] = v end
+    return copy
+  end
+
+  -- The rear wheels' drive, the one carrying more load first, over the last
+  -- half second of a steady part-throttle corner.
+  local function rearDrive(spec, assist, throttle)
+    local s = sim(spec, assist)
+    s.vx = 15
+    local outside, inside = 0, 0
+    for i = 1, 2.5 / DT do
+      s:step(input({ steer = 0.5, throttle = throttle }))
+      if i > 2 / DT then
+        local l, r = s.c.wheels[3], s.c.wheels[4]
+        if l.fz < r.fz then l, r = r, l end
+        outside, inside = outside + l.fx, inside + r.fx
+      end
+    end
+    return outside, inside
+  end
+
+  h.it("a limited-slip diff sends the drive to the loaded outside wheel on the gas", function()
+    local spec = garage.byId("muscle_monster")
+    h.assertEq(spec.diff, "lsd")
+    local outside, inside = rearDrive(spec, "sport", 0.35)
+    local evenOut, evenIn = rearDrive(variant(spec, { diff = "even" }), "sport", 0.35)
+    print(string.format("        lsd %.0f / %.0f N, even %.0f / %.0f N", outside, inside, evenOut, evenIn))
+    h.assertTrue(outside > inside * 1.2, "outside wheel gets more")
+    h.assertTrue(outside / inside > evenOut / evenIn + 0.1, "more than an even split gives it")
+  end)
+
+  h.it("off the gas a limited-slip diff shares evenly, so a lift stays calm", function()
+    local spec = garage.byId("muscle_monster")
+    local outside, inside = rearDrive(spec, "sport", 0)
+    local evenOut, evenIn = rearDrive(variant(spec, { diff = "even" }), "sport", 0)
+    h.assertNear(outside, evenOut, math.abs(evenOut) * 0.02 + 1, "outside")
+    h.assertNear(inside, evenIn, math.abs(evenIn) * 0.02 + 1, "inside")
+  end)
+
+  -- Speed gained pulling out of a tight corner flat out.
+  local function exitGain(spec, assist)
+    local s = sim(spec, assist)
+    s.vx = 12
+    for _ = 1, 1 / DT do s:step(input({ steer = 0.45, throttle = 0.3 })) end
+    local v0 = speedOf(s)
+    for _ = 1, 1.2 / DT do s:step(input({ steer = 0.45, throttle = 1 })) end
+    return speedOf(s) - v0
+  end
+
+  h.it("an open diff loses drive out of a tight corner, and traction control gives most of it back", function()
+    local spec = garage.byId("samurai")
+    h.assertEq(spec.diff, "open")
+    local even = variant(spec, { diff = "even" })
+    local simOpen, simEven = exitGain(spec, "sim"), exitGain(even, "sim")
+    local fullOpen, fullEven = exitGain(spec, "full"), exitGain(even, "full")
+    print(string.format("        sim open %.2f / even %.2f m/s, full open %.2f / even %.2f m/s", simOpen, simEven, fullOpen, fullEven))
+    h.assertTrue(simOpen < simEven - 0.2, "the light wheel holds it back")
+    h.assertTrue(fullEven - fullOpen < simEven - simOpen, "traction control brakes the spinning wheel")
+  end)
+
+  h.it("a locked diff resists turning off the power", function()
+    local spec = garage.byId("baja_beast")
+    h.assertEq(spec.diff, "locked")
+    local function yaw(s)
+      s.vx = 20
+      for _ = 1, 2 / DT do s:step(input({ steer = 0.5 })) end
+      return math.abs(s.r)
+    end
+    local locked, even = yaw(sim(spec, "sport")), yaw(sim(variant(spec, { diff = "even" }), "sport"))
+    print(string.format("        locked %.3f rad/s, even %.3f rad/s", locked, even))
+    h.assertTrue(locked < even * 0.97, "turns less")
+    h.assertTrue(locked > even * 0.6, "but still turns")
+  end)
+
+  h.it("a rear tyre that breaks away stays broken until it grips under its peak again", function()
+    local spec = garage.byId("smiley")
+    local s = sim(spec, "sim")
+    s.vx = 18
+    local flips, last, broke = 0, 0, false
+    for i = 1, 3 / DT do
+      s:step(input({ steer = i < 0.4 / DT and 1 or -0.3, throttle = 1 }))
+      local target = s.c.wheels[4].breakTarget or 0
+      if target ~= last then flips = flips + 1 end
+      last = target
+      if s.c.wheels[4].broken > 0.9 then broke = true end
+    end
+    print(string.format("        %d changes in 3 s of a power slide", flips))
+    h.assertTrue(broke, "a power slide breaks the tail away")
+    h.assertTrue(flips <= 6, "it doesn't flicker: " .. flips)
+  end)
+
+  h.it("loses next to no grip to breaking away in a steady corner at the limit", function()
+    local function steady(spec, drop)
+      local s = sim(spec, "sport")
+      local copy = {}
+      for k, v in pairs(s.c.assist) do copy[k] = v end
+      copy.slideDrop = drop
+      s.c.assist = copy
+      s.vx = 30
+      local peak = 0
+      for i = 1, 6 / DT do
+        s:step(input({ steer = 1, throttle = speedOf(s) < 30 and 0.5 or 0 }))
+        if i > 2 / DT then peak = math.max(peak, math.abs(s.c.ay)) end
+      end
+      return peak
+    end
+    for _, spec in ipairs(garage) do
+      local with, without = steady(spec, dynamics.ASSISTS.sport.slideDrop), steady(spec, 0)
+      h.assertTrue(with > without * 0.985, string.format("%s %.3f g, %.3f without", spec.name, with / G, without / G))
+    end
+  end)
+
+  -- Overspeed entry: full lock from 40 m/s for 0.8 s. How far the nose turned
+  -- past the path, and how far the path turned (degrees).
+  local function entry(spec, assist, brake, push)
+    local s = sim(spec, assist)
+    if push then
+      local copy = {}
+      for k, v in pairs(s.c.assist) do copy[k] = v end
+      copy.push = push
+      s.c.assist = copy
+    end
+    s.vx = 40
+    local yaw = 0
+    for _ = 1, 0.8 / DT do
+      s:step(input({ steer = 1, brake = brake }))
+      yaw = yaw + s.r * DT
+    end
+    local beta = math.atan2(s.vy, s.vx)
+    return math.deg(math.abs(beta)), math.deg(math.abs(yaw - beta))
+  end
+
+  h.it("the arcade turn help won't swing the nose round past what the front tyres carry", function()
+    for _, id in ipairs({ "muscle_monster", "baja_beast", "big_bull" }) do
+      local spec = garage.byId(id)
+      local nose = entry(spec, "arcade", 0)
+      local free = entry(spec, "arcade", 0, 0)
+      h.assertTrue(nose < free, string.format("%s nose %.1f deg, without the limit %.1f deg", spec.name, nose, free))
+    end
+  end)
+
+  h.it("braking into a corner taken too fast tightens the line", function()
+    for _, spec in ipairs(garage) do
+      for _, assist in ipairs({ "arcade", "sport" }) do
+        local _, path = entry(spec, assist, 0)
+        local _, braked = entry(spec, assist, 0.4)
+        h.assertTrue(braked > path + 2, string.format("%s %s: %.1f deg braked, %.1f not", spec.name, assist, braked, path))
+      end
+    end
+  end)
+
+  h.it("lifting mid-corner tucks an arcade car's nose in without spinning it", function()
+    for _, spec in ipairs(garage) do
+      local s = sim(spec, "arcade")
+      s.vx = 24
+      for _ = 1, 2.5 / DT do s:step(input({ throttle = speedOf(s) < 24 and 0.7 or 0.25, steer = 0.8 })) end
+      local before, peak, slide = math.abs(s.r), 0, 0
+      for _ = 1, 0.7 / DT do
+        s:step(input({ steer = 0.8 }))
+        peak = math.max(peak, math.abs(s.r))
+        slide = math.max(slide, math.abs(s.c.beta))
+      end
+      h.assertBetween(peak / before, 1.02, 2, spec.name .. " yaw after the lift against before")
+      h.assertTrue(slide < math.rad(15), spec.name .. " slid " .. math.deg(slide))
+    end
+  end)
+
+  h.it("a turbo engine has the same peak power and more pull in the middle", function()
+    local spec = garage.byId("rocket")
+    h.assertEq(spec.curve, "turbo")
+    local piston = variant(spec, { curve = "piston", spool = 0 })
+    local flat = variant(spec, { spool = 0 })
+    h.assertNear(dynamics.peakPower(flat), dynamics.peakPower(piston), dynamics.peakPower(piston) * 0.01, "peak power")
+    local function to100(car)
+      local s = sim(car, "arcade")
+      local t = 0
+      while s.vx < 100 / 3.6 do s:step(input({ throttle = 1 })); t = t + DT end
+      return t
+    end
+    h.assertTrue(to100(flat) < to100(piston), "quicker to 100")
+  end)
+
+  h.it("a turbo comes on boost over its spool time, and drops off it on a lift", function()
+    local spec = garage.byId("quad_turbo")
+    h.assertTrue(spec.spool > 0.2, "QUAD TURBO has lag")
+    local s = sim(spec, "arcade")
+    s.vx = 20
+    for _ = 1, 1 / DT do s:step(input({})) end
+    h.assertTrue(s.c.spool < 0.1, "off boost after a lift: " .. s.c.spool)
+    for _ = 1, 0.1 / DT do s:step(input({ throttle = 1 })) end
+    h.assertBetween(s.c.spool, 0.15, 0.5, "building")
+    for _ = 1, spec.spool / DT do s:step(input({ throttle = 1 })) end
+    h.assertTrue(s.c.spool > 0.99, "on boost")
+  end)
+
+  h.it("the AI plans its corners from the grip each car really holds", function()
+    for _, spec in ipairs(garage) do
+      local mu = dynamics.cornerGrip(spec, "arcade")
+      h.assertBetween(mu / (spec.grip * dynamics.ASSISTS.arcade.grip), 0.85, 1.12, spec.name)
+      h.assertEq(dynamics.cornerGrip(spec, "arcade"), mu, "worked out once")
+    end
+  end)
+
+  h.it("each car's held drift runs at its own angle", function()
+    local function angle(spec)
+      local s = sim(spec, "arcade")
+      s.vx = 35
+      local sum, n = 0, 0
+      for i = 1, 2.5 / DT do
+        s:step(input({ steer = 1, handbrake = true, throttle = 1, keyboard = true }))
+        if i > 1.5 / DT then sum, n = sum + math.abs(s.c.beta), n + 1 end
+      end
+      return math.deg(sum / n)
+    end
+    local tofu, hatch = angle(garage.byId("tofu_runner")), angle(garage.byId("hot_hatch"))
+    print(string.format("        TOFU RUNNER %.0f deg, HOT HATCH %.0f deg", tofu, hatch))
+    h.assertTrue(tofu > hatch + 3, "the drift car runs wider")
   end)
 end)
