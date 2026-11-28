@@ -17,5 +17,5 @@ return {
   boost = { power = 130000 },
   handling = { driftHold = 2.1 },
   sound = { cylinders = 8 },
-  looks = { body = "offroad", color = { 0.32, 0.36, 0.26 } },
+  looks = { body = "offroad", color = { 0.32, 0.36, 0.26 }, exhaust = "corner" },
 }

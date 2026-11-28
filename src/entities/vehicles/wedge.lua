@@ -18,5 +18,5 @@ return {
   boost = { power = 170000 },
   handling = { driftHold = 3.1 },
   sound = { cylinders = 12 },
-  looks = { body = "wedge", color = { 0.86, 0.12, 0.1 } },
+  looks = { body = "wedge", color = { 0.86, 0.12, 0.1 }, exhaust = "quad" },
 }

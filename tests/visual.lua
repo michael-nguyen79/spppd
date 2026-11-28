@@ -279,8 +279,10 @@ local SCENES = {
   end,
   editorsend = editorSend,
   phoneeditorsend = function() phone() editorSend() end,
+  -- Boost held on, from 7 s in. SPPPD_CAR=wedge for another car's pipes.
   boost = function()
-    race({ track = "highlands", time = "day", opponents = 2 })
+    local id = os.getenv("SPPPD_CAR")
+    race({ track = "highlands", time = "day", opponents = 2, spec = id and garage.byId(id) or nil })
     autopilot()
     local r = rm.race()
     local ai = r.player.driver

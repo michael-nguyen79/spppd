@@ -18,5 +18,5 @@ return {
   boost = { power = 190000 },
   handling = { driftHold = 2.1 },
   sound = { cylinders = 16, turbos = 4 },
-  looks = { body = "hyper", color = { 0.09, 0.13, 0.42 } },
+  looks = { body = "hyper", color = { 0.09, 0.13, 0.42 }, exhaust = "quad" },
 }

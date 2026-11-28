@@ -150,9 +150,13 @@ These change the sound only.
 | --- | --- | --- | --- |
 | `body` | `sedan` | see below | Which drawing the car uses. |
 | `color` | { 0.8, 0.1, 0.1 } | 0-1 each | Default paint, as red, green, blue. |
+| `exhaust` | `split`, `none` if electric | see below | The tailpipes, where boost blows its air out. |
 
 Bodies: sedan, coupe, hatch, wedge, offroad, suv, roadster, rotary, muscle, fastback,
 notch, hyper, formula, truck.
+
+Exhausts: `none`, `center` (one in the middle), `corner` (one at a rear corner),
+`split` (one each side), `quad` (two each side).
 
 ## Shaping a car's handling
 

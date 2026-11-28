@@ -17,5 +17,5 @@ return {
   boost = { power = 90000 },
   handling = { driftHold = 4, driftAngle = 1.1 },
   sound = { cylinders = 4 },
-  looks = { body = "notch", color = { 0.94, 0.94, 0.92 } },
+  looks = { body = "notch", color = { 0.94, 0.94, 0.92 }, exhaust = "corner" },
 }

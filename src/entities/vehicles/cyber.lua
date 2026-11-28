@@ -14,5 +14,5 @@ return {
   brakes = { brakeG = 1.4, handbrakeForce = 11000 },
   handling = { driftHold = 1.6 },
   sound = { cylinders = 0 },
-  looks = { body = "fastback", color = { 0.72, 0.74, 0.77 } },
+  looks = { body = "fastback", color = { 0.72, 0.74, 0.77 }, exhaust = "none" },
 }

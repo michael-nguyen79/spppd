@@ -13,5 +13,5 @@ return {
   boost = { power = 130000 },
   handling = { driftHold = 2.1 },
   sound = { cylinders = 4, turbos = 1 },
-  looks = { body = "sedan", color = { 0.1, 0.25, 0.62 } },
+  looks = { body = "sedan", color = { 0.1, 0.25, 0.62 }, exhaust = "corner" },
 }

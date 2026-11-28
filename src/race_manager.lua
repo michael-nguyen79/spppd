@@ -905,7 +905,7 @@ local function viewReach(cam, sw, sh)
 end
 
 -- Cars too far from the camera to show aren't drawn. A car reaches this far
--- from its middle, with the boost warp trailing behind it; its beams far more.
+-- from its middle, slipstream air and all; its beams far more.
 local BODY_REACH = 20 * M
 local BEAM_REACH = 125 * M
 
@@ -925,6 +925,7 @@ local function drawWorld(sw, sh, cam)
     for _, car in ipairs(race.cars) do
       if inView(car, cam, reach) then car_view.drawShadow(car, car.drawX, car.drawY, car.drawA, env) end
     end
+    vfx.drawUnder()
     for _, car in ipairs(race.cars) do
       if inView(car, cam, reach) then car_view.draw(car, car.drawX, car.drawY, car.drawA) end
     end

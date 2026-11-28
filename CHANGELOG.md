@@ -21,6 +21,10 @@ first launch after updating builds the sounds again, once.
   tighter for HOT HATCH.
 - Cars are plain data files now, checked when the game loads, with a template and a
   guide to every field (CARS.md). Adding a car is copying a file.
+- Boost blows air out of each car's own tailpipes instead of streaks down its sides:
+  one pipe, two or four, as the car has them. CYBER has none, so it shows nothing.
+- Turbo and supercharged engines push harder on boost: the engine comes up with the
+  turbo's rush or the blower's whine, where it used to step back.
 
 ### Online
 

@@ -73,8 +73,13 @@ These came from the user playing the game. Measurements don't overrule them.
   was "barely" different with its own loop turned up, because that loop sits in the
   exhaust's band: it added 2 dB at 4 kHz where the gas added 10. What reads as boost is
   the lift around 2 kHz. So a turbo car gets a layer of its own there, air and a noise
-  whistle, picked by ear out of whistle, roar and both, and the exhaust steps back 18%
-  under it. Check where a change lands before turning anything up.
+  whistle, picked by ear out of whistle, roar and both. Check where a change lands
+  before turning anything up.
+- On boost a forced engine pushes too: a turbo or supercharged car's exhaust and
+  limiter come up 25% (about 2 dB), where the exhaust used to step back 18% for the
+  turbo's layer. The user asked for "the turbo and engine sounds" both boosted. The
+  layer still stands out, because the exhaust lives below 2 kHz. NA cars and CYBER
+  keep their engine level: the gas and the motor say boost there.
 
 - The turbo sounded "like a robot screaming" and too high: a near-pure tone at 1.1 to
   1.7 kHz, sliding up a 3:1 range to 2.3 kHz. It's now air with a faint wandering whistle
@@ -415,6 +420,10 @@ the same car at the same rpm. `[` and `]` change car.
    second turbo coming in at 55% of the revs, `C` a lift). Still open: all of it over a
    real lap, among other cars. The brap's gaps make it about 1 dB quieter low down on
    the gas than a smooth rotary; everything stays under 2% above 2 kHz.
+12. **Boost on a forced engine in a race:** ROCKET, APEX, QUAD TURBO, MUSCLE MONSTER.
+   The exhaust now comes up under boost instead of stepping back. Does the engine feel
+   like it's pushing, and does the turbo's rush or the whine still come through over
+   it? `ENGINE_BOOST_LIFT` in `src/audio.lua` sets it.
 
 ## Measuring again
 

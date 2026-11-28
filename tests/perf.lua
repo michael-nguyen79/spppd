@@ -37,7 +37,7 @@ local CASES = {
   { name = "harbour-night-high", track = "harbour", time = "night", quality = "high" },
   { name = "harbour-midnight-high", track = "harbour", time = "midnight", quality = "high" },
   { name = "mirage-midnight-boost-high", track = "mirage", time = "midnight", quality = "high", boost = true },
-  -- The worst of it: speed blur, the warp and a full minute for a phone to heat up.
+  -- The worst of it: speed blur, boost's air and a full minute for a phone to heat up.
   { name = "mirage-night-boost-high", track = "mirage", time = "night", quality = "high", boost = true, sample = 60 },
   -- Freestyle's lot: lapping the slalom, through the cones.
   { name = "lot-night-high", lot = true, time = "night", quality = "high" },

@@ -17,5 +17,5 @@ return {
   brakes = { brakeG = 1.35, handbrakeForce = 14000 },
   handling = { driftHold = 1.6 },
   sound = { cylinders = 8, turbos = 2 },
-  looks = { body = "suv", color = { 0.72, 0.84, 0.16 } },
+  looks = { body = "suv", color = { 0.72, 0.84, 0.16 }, exhaust = "quad" },
 }

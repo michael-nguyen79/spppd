@@ -761,6 +761,17 @@ h.describe("audio", function()
     lift("muscle_monster", "blower")
     lift("cyber", "motor")
     h.assertEq(audio.engineMix(spec("wedge"), 0.9, 1, 1, 1).turbo, 0, "no turbo to drive")
+    -- A forced engine pushes harder itself; an NA car and the motor leave it to the
+    -- gas and the motor.
+    for _, id in ipairs({ "rocket", "apex", "muscle_monster" }) do
+      for _, part in ipairs({ "exhaust", "limiter" }) do
+        local before = audio.engineMix(spec(id), 0.9, 1, 1)[part]
+        local during = audio.engineMix(spec(id), 0.9, 1, 1, 1)[part]
+        h.assertTrue(during > before * 1.2 and during <= 1, id .. " " .. part .. " comes up")
+      end
+    end
+    h.assertEq(audio.engineMix(spec("wedge"), 0.9, 1, 1, 1).exhaust, audio.engineMix(spec("wedge"), 0.9, 1, 1).exhaust,
+      "an NA engine stays as it is")
     h.assertEq(audio.engineMix(spec("rocket"), 0.9, 1, 0.2, 0).turbo, audio.engineMix(spec("rocket"), 0.9, 1, 0.2).turbo,
       "nothing changes without boost")
   end)

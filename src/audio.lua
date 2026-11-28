@@ -214,7 +214,10 @@ local TURBO_RING_SPREAD = 0.07
 local TURBO_RING_WIDTH = 0.16
 local TURBO_ROAR = { lowHz = 2000, damping = 0.75, highHz = 700, gain = 0.8,
   wander = { { 2, 0.06 }, { 5, 0.04 } }, swell = { { 3, 0.1 }, { 7, 0.07 } } }
-local TURBO_BOOST_DUCK = 0.18  -- how far the exhaust steps back, to let it through
+-- A forced engine itself pushes harder on boost too, turbo or blower: its exhaust
+-- and limiter come up by this share (about 2 dB). The layer above still stands
+-- out, because the exhaust lives below it.
+local ENGINE_BOOST_LIFT = 0.25
 -- A turbo is air being forced through a housing, with a faint low whistle in it. A
 -- clean tone sliding up over the air is a theremin, which is what an earlier version
 -- sounded like, so the whistle wanders and never sits on a note. TURBO_WHISTLE is
@@ -1516,11 +1519,12 @@ function audio.engineMix(spec, revs, load, spool, boost, spool2)
     spool = spool2
   end
   local forced = turbo and spool ^ 2 * 0.3 * turbo.level or 0
+  local push = (turbo or spec.supercharged) and 1 + ENGINE_BOOST_LIFT * boost or 1
   return {
     turboPrimary = primary,
-    exhaust = electric and 0 or 0.34 + revs * 0.34,
+    exhaust = electric and 0 or (0.34 + revs * 0.34) * push,
     idle = electric and 0 or IDLE_LEVEL,
-    limiter = electric and 0 or 0.39 + revs * 0.39,
+    limiter = electric and 0 or (0.39 + revs * 0.39) * push,
     turbo = turbo and forced + (turbo.boost - forced) * boost or 0,
     turboBoost = turbo and turbo.hiss * boost or 0,
     -- A supercharger is geared to the crank, so it whines the instant the revs rise.
@@ -1711,7 +1715,6 @@ local function updateEngineLayers(ch, dt, model, spec, revs, load)
   local mix = audio.engineMix(spec, revs, load, ch.spool, ch.boost, ch.spool2)
   ch.duck = math.max(0, ch.duck - DUCK_RECOVERY * dt)
   mix.exhaust = mix.exhaust * (1 - ch.duck)
-  if audio.boostKind(spec) == "turbo" then mix.exhaust = mix.exhaust * (1 - TURBO_BOOST_DUCK * ch.boost) end
   local voice = audio.voiceOf(spec)
   if voice then updateExhaust(ch, dt, ch.engines[voice.key], mix, model, load, spec) end
   local whistle = ch.turbos[spec.turbos]

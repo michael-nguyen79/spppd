@@ -84,5 +84,6 @@ return {
   looks = {
     body = "sedan",         -- see CARS.md for the bodies
     color = { 0.8, 0.1, 0.1 },
+    exhaust = "split",      -- none, center, corner, split or quad; none if left out on an electric car
   },
 }

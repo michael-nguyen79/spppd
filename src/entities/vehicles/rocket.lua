@@ -18,5 +18,5 @@ return {
   steering = { speed = 470 },
   handling = { driftHold = 3.1 },
   sound = { cylinders = 6, turbos = 2 },
-  looks = { body = "coupe", color = { 0.95, 0.72, 0.1 } },
+  looks = { body = "coupe", color = { 0.95, 0.72, 0.1 }, exhaust = "split" },
 }

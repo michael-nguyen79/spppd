@@ -17,6 +17,23 @@ local FLAME_CRACKLE = 6    -- pops a second, on average
 -- reach, where they start under it, how far apart and how wide, in metres.
 local PIPE_OUT, PIPE_IN, PIPE_SPREAD, PIPE_WIDTH = 0.45, 0.25, 0.32, 0.3
 local NEON_PULSE = 2.2     -- radians a second
+-- Boost blows air out of the car's own tailpipes: a puff of AIR_BURST from each
+-- as it lights, then a jet of AIR_RATE a second split over the pipes, leaving at
+-- AIR_JET px/s on top of the car's speed. More pipes each blow less, by the square
+-- root of how many, so a quad shows more air without costing four times as much.
+local AIR_BURST = 8
+local AIR_RATE = 110
+local AIR_JET = 420
+-- Each layout's pipes, as shares of half the car's width across the tail.
+local EXHAUST_TIPS = {
+  none = {},
+  center = { 0 },
+  corner = { 0.55 },
+  split = { -0.6, 0.6 },
+  quad = { -0.74, -0.5, 0.5, 0.74 },
+}
+view.EXHAUST_TIPS = EXHAUST_TIPS
+local TIP_BEHIND = 0.1     -- m past the back bumper the air starts
 -- Share of a burning tyre's slip speed its smoke is thrown back with. The smoke
 -- keeps a fifth of what it's given and slows fast, so a full burnout's trails
 -- about a car length behind.
@@ -34,7 +51,7 @@ local HIT_MEMORY = 0.3     -- seconds a contact is still the one a wreck is put 
 
 -- Lights the exhaust for the flame cheat.
 local function fxOf(car)
-  car.fx = car.fx or { trails = { {}, {}, {}, {} }, gear = 1, popTimer = 0, warp = 0, clock = 0, dents = {}, debrisAt = -1 }
+  car.fx = car.fx or { trails = { {}, {}, {}, {} }, gear = 1, popTimer = 0, boost = 0, clock = 0, dents = {}, debrisAt = -1 }
   return car.fx
 end
 
@@ -58,6 +75,48 @@ local function neonColor(car)
   if hi - lo < 0.15 then return 0.1, 0.9, 1 end
   local function push(v) return (v - lo) / (hi - lo) end
   return push(c[1]), push(c[2]), push(c[3])
+end
+
+-- The tailpipe ends, in the car's own frame, for boost's air. Worked out again
+-- when freestyle swaps the car.
+local function exhaustTips(car, fx)
+  if fx.tipsFor ~= car.spec then
+    fx.tips, fx.tipsFor = {}, car.spec
+    local hw = car.width / 2
+    for i, share in ipairs(EXHAUST_TIPS[car.spec.exhaust or "split"] or EXHAUST_TIPS.split) do
+      fx.tips[i] = { -car.length / 2 - TIP_BEHIND * M, share * hw }
+    end
+  end
+  return fx.tips
+end
+
+-- Boost's air: a puff from every pipe as it lights, then a jet that eases off
+-- with fx.boost, so it tapers when boost ends.
+local function blowAir(car, fx, lit, dt)
+  local tips = exhaustTips(car, fx)
+  if #tips == 0 or fx.boost < 0.02 then
+    fx.airCarry = 0
+    return
+  end
+  local x, y = car.body:getPosition()
+  local a = car.body:getAngle()
+  local ca, sa = math.cos(a), math.sin(a)
+  local vx, vy = car.body:getLinearVelocity()
+  local jx, jy = vx - ca * AIR_JET, vy - sa * AIR_JET
+  local per = 1
+  if lit then
+    per = math.max(1, math.floor(AIR_BURST * vfx.density + 0.5))
+  else
+    local rate = AIR_RATE / math.sqrt(#tips) * fx.boost * vfx.density * (0.75 + 0.25 * love.math.random())
+    fx.airCarry = (fx.airCarry or 0) + rate * dt
+    per = math.floor(fx.airCarry)
+    fx.airCarry = fx.airCarry - per
+    if per == 0 then return end
+  end
+  for _, tip in ipairs(tips) do
+    local px, py = tip[1], tip[2]
+    vfx.exhaustAir(x + px * ca - py * sa, y + px * sa + py * ca, jx, jy, per)
+  end
 end
 
 -- Wrecked, here or, for a rival online, on their own screen.
@@ -170,9 +229,12 @@ function view.updateFx(car, dt)
   local model = car.model
   for i = 1, 4 do wheelFx(car, model.wheels[i], fx.trails[i], speed) end
 
-  -- The warp eases in and out, so a quick tap of boost never flashes.
-  local warpTarget = model.boostState == "active" and 1 or 0
-  fx.warp = fx.warp + (warpTarget - fx.warp) * math.min(1, dt * (warpTarget == 1 and 9 or 5))
+  -- Boost eases in and out, so a quick tap of it never flashes.
+  local boosting = model.boostState == "active"
+  local boostTarget = boosting and 1 or 0
+  fx.boost = fx.boost + (boostTarget - fx.boost) * math.min(1, dt * (boosting and 9 or 5))
+  blowAir(car, fx, boosting and not fx.boosting, dt)
+  fx.boosting = boosting
 
   local x, y = car.body:getPosition()
   local a = car.body:getAngle()
@@ -260,8 +322,8 @@ local function fxTime(car)
   return fxOf(car).clock
 end
 
-local function warpAmount(car)
-  return car.fx and car.fx.warp or 0
+local function boostAmount(car)
+  return car.fx and car.fx.boost or 0
 end
 
 -- A thin pointed wisp of air running along the car, fading in and out as it
@@ -269,22 +331,6 @@ end
 local function drawWisp(front, y, len, width, a)
   love.graphics.setColor(1, 1, 1, a)
   love.graphics.polygon("fill", front, y, front - len * 0.3, y - width, front - len, y, front - len * 0.3, y + width)
-end
-
--- Boost is the slipstream at a harder pace: more air, moving faster.
-local function drawWarp(car, alpha)
-  local amount = warpAmount(car) * alpha
-  if amount < 0.02 then return end
-  local hl, hw = car.length / 2, car.width / 2
-  local time = fxTime(car)
-  for i = 1, 12 do
-    local phase = (time * 3.4 + i * 0.618) % 1
-    local side = i % 2 == 0 and 1 or -1
-    local offset = (hw + (0.3 + (i * 7 % 5) * 0.4) * M) * (0.8 + phase * 0.4)
-    local front = hl * 1.6 - phase * car.length * 3
-    local len = (2 + (i % 4) * 0.9) * M
-    drawWisp(front, side * offset, len, 0.07 * M, 0.55 * amount * math.sin(phase * math.pi))
-  end
 end
 
 function view.drawShadow(car, x, y, angle, env, alpha)
@@ -297,8 +343,8 @@ end
 
 -- Air sliding down both sides of a car that is being towed.
 local function drawSlipstream(car, alpha)
-  -- The warp takes over from these while boost is on.
-  local amount = car.model.slipstream * (1 - warpAmount(car))
+  -- They give way while boost is on.
+  local amount = car.model.slipstream * (1 - boostAmount(car))
   if amount < 0.05 then return end
   local hl, hw = car.length / 2, car.width / 2
   local time = fxTime(car)
@@ -334,7 +380,6 @@ function view.draw(car, x, y, angle, alpha)
   love.graphics.translate(x, y)
   love.graphics.rotate(angle)
 
-  drawWarp(car, alpha)
   drawSlipstream(car, alpha)
   if car.neon then
     local blob = textures.blob

@@ -27,6 +27,9 @@ schema.DIFFS = { "even", "open", "lsd", "locked" }
 -- weight on the back, which `weightFront` says.
 schema.LAYOUT_INERTIA = { front = 1, mid = 0.93, rear = 1 }
 schema.TURBOS = { 0, 1, 2, 4 }
+-- Where the tailpipes come out, which is where boost blows its air: one in the
+-- middle, one at a corner, one each side, or two each side.
+schema.EXHAUSTS = { "none", "center", "corner", "split", "quad" }
 
 -- Each field: the name it has in the spec, its default, and what it may be.
 -- `min`/`max` bound numbers; `oneOf` lists the allowed values; `deg` converts
@@ -113,6 +116,7 @@ local SECTIONS = {
   { name = "looks", fields = {
     { "body", spec = "bodyStyle", default = "sedan", oneOf = schema.BODIES },
     { "color", default = { 0.8, 0.1, 0.1 }, color = true },
+    { "exhaust", optional = true, oneOf = schema.EXHAUSTS },        -- the tailpipes; none for electric, split otherwise
   } },
 }
 schema.SECTIONS = SECTIONS
@@ -226,6 +230,7 @@ local function derive(spec)
   local scale = spec.inertiaScale or schema.LAYOUT_INERTIA[spec.layout]
   spec.inertia = spec.inertia or spec.mass * (spec.length ^ 2 + spec.width ^ 2) / 12 * 1.05 * scale
   spec.aeroFront = spec.aeroFront or spec.weightFront
+  spec.exhaust = spec.exhaust or (spec.cylinders == 0 and "none" or "split")
   -- Each axle's tyres, and the grip of the car as a whole, weighed by the load
   -- each axle carries, for the steering limit, stability control and the AI.
   spec.frontGrip = spec.frontGrip or spec.grip

@@ -57,6 +57,22 @@ h.describe("car files", function()
     rejects(minimal({ sound = { turbos = 3 } }), "sound.turbos")
     rejects(minimal({ sound = { cylinders = 5.5 } }), "sound.cylinders")
     rejects(minimal({ sound = { rotary = "yes" } }), "sound.rotary")
+    rejects(minimal({ looks = { exhaust = "triple" } }), "looks.exhaust")
+  end)
+
+  h.it("give a car one pipe each side unless told, and an electric one none", function()
+    h.assertEq(schema.define(minimal()).exhaust, "split")
+    h.assertEq(schema.define(minimal({ looks = { exhaust = "quad" } })).exhaust, "quad")
+    local electric = minimal({ engine = { curve = "motor" }, sound = { cylinders = 0 } })
+    h.assertEq(schema.define(electric).exhaust, "none")
+    local car_view = require("src.render.car_view")
+    local pipes = { none = 0, center = 1, corner = 1, split = 2, quad = 4 }
+    for _, layout in ipairs(schema.EXHAUSTS) do
+      h.assertEq(#car_view.EXHAUST_TIPS[layout], pipes[layout], layout .. " pipes")
+    end
+    for _, spec in ipairs(garage) do
+      h.assertEq(spec.exhaust == "none", spec.cylinders == 0, spec.name .. ": no pipes exactly when electric")
+    end
   end)
 
   h.it("want gears that get taller", function()

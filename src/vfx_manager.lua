@@ -17,7 +17,7 @@ local function newSystem(image, buffer)
   return ps
 end
 
-local SYSTEMS = { "smoke", "dirt", "sparks", "pop", "fire", "fireCore", "soot" }
+local SYSTEMS = { "smoke", "dirt", "sparks", "pop", "fire", "fireCore", "soot", "air" }
 
 -- Dust takes the colour of the ground it's thrown from.
 local function setDust(dirt, dust)
@@ -104,6 +104,20 @@ function vfx.load(dustColor)
   soot:setLinearDamping(1.4, 2.4)
   soot:setColors(0.16, 0.15, 0.15, 0.0, 0.2, 0.19, 0.19, 0.4, 0.3, 0.29, 0.29, 0.22, 0.42, 0.41, 0.41, 0)
   vfx.soot = soot
+
+  -- Boost's air out of the tailpipes: the flame's jet with no colour and no glow.
+  -- It keeps nearly all the car's speed, so it stays a short tongue at the pipe
+  -- instead of a trail left on the road, and blooms as it goes. Faint on its own,
+  -- because a jet is a pile of them.
+  local air = newSystem(textures.smoke, 400)
+  air:setParticleLifetime(0.1, 0.22)
+  air:setSizes(0.06, 0.2, 0.32, 0.38)
+  air:setSizeVariation(0.35)
+  air:setSpin(-2, 2)
+  air:setRotation(0, math.pi * 2)
+  air:setLinearDamping(0.3, 0.8)
+  air:setColors(0.9, 0.94, 1, 0.1, 0.9, 0.94, 1, 0.5, 0.92, 0.95, 1, 0.26, 0.95, 0.97, 1, 0)
+  vfx.air = air
 end
 
 local function aim(ps, x, y, vx, vy, jitter)
@@ -146,6 +160,13 @@ function vfx.flame(x, y, vx, vy, count)
   aim(vfx.fireCore, x, y, vx, vy, 0.2)
   vfx.fireCore:setSpread(0.15)
   vfx.fireCore:emit(math.ceil(count / 2))
+end
+
+-- Boost's air out of a tailpipe at x, y; vx, vy is the car's velocity plus the jet.
+function vfx.exhaustAir(x, y, vx, vy, count)
+  aim(vfx.air, x, y, vx, vy, 0.3)
+  vfx.air:setSpread(0.3)
+  vfx.air:emit(count)
 end
 
 -- A puff of dark smoke at x, y, drifting at vx, vy px/s.
@@ -247,7 +268,14 @@ function vfx.update(dt)
   vfx.fire:update(dt)
   vfx.fireCore:update(dt)
   vfx.soot:update(dt)
+  vfx.air:update(dt)
   updateDebris(dt)
+end
+
+-- Boost's air, under the cars so it comes out from beneath the tail.
+function vfx.drawUnder()
+  love.graphics.setColor(1, 1, 1, 1)
+  love.graphics.draw(vfx.air)
 end
 
 -- Ground-hugging smoke and dust, the bits of a crash, and the smoke over it.
