@@ -38,8 +38,14 @@ function wire.cleanAuthor(author)
   return clean ~= "" and clean or nil
 end
 
+-- LuaJIT reloads a saved -0.00 literal as positive zero. Give every rounded
+-- zero the same spelling so the same road keeps its fingerprint after saving.
+local function formatNumbers(format, ...)
+  return (string.format(format, ...):gsub("%-0%.0+%f[%s%z]", function(zero) return zero:sub(2) end))
+end
+
 local function point(p)
-  return string.format("%.2f %.2f", p.x, p.y)
+  return formatNumbers("%.2f %.2f", p.x, p.y)
 end
 
 local function encodeSegments(lines, side, segments)
@@ -57,13 +63,13 @@ function wire.encode(def, shapeOnly)
   local author = not shapeOnly and wire.cleanAuthor(def.author)
   if author then lines[#lines + 1] = "author " .. author end
   lines[#lines + 1] = "theme " .. (def.theme or "meadow")
-  if def.scale then lines[#lines + 1] = string.format("scale %.3f", def.scale) end
-  if def.runoff then lines[#lines + 1] = string.format("runoff %.2f", def.runoff) end
+  if def.scale then lines[#lines + 1] = formatNumbers("scale %.3f", def.scale) end
+  if def.runoff then lines[#lines + 1] = formatNumbers("runoff %.2f", def.runoff) end
   if def.startPoint then
-    lines[#lines + 1] = string.format("start %.2f %.2f %.4f", def.startPoint.x, def.startPoint.y, def.startPoint.angle or 0)
+    lines[#lines + 1] = formatNumbers("start %.2f %.2f %.4f", def.startPoint.x, def.startPoint.y, def.startPoint.angle or 0)
   end
   for _, n in ipairs(def.nodes or {}) do
-    lines[#lines + 1] = string.format("node %.2f %.2f %.2f %.2f", n.x, n.y, n.wl, n.wr)
+    lines[#lines + 1] = formatNumbers("node %.2f %.2f %.2f %.2f", n.x, n.y, n.wl, n.wr)
   end
   encodeSegments(lines, "left", def.left)
   encodeSegments(lines, "right", def.right)

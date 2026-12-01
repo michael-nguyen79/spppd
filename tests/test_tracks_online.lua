@@ -4,6 +4,7 @@ local model = require("src.editor_model")
 local catalog = require("src.tracks.catalog")
 local share = require("src.tracks.share")
 local online = require("src.tracks.online")
+local wire = require("src.tracks.wire")
 
 -- A track as someone would send it in from the editor.
 local function sent(title)
@@ -18,6 +19,26 @@ local function reply(tracks)
 end
 
 h.describe("tracks online", function()
+  h.it("keeps a signed-zero road's fingerprint through Lua save and reload", function()
+    local def = wire.decode(table.concat({
+      "spppd-track 1", "title ZERO ROAD", "theme meadow", "scale 3.000",
+      "start -0.00 0.00 -0.0000", "node -0.00 0.00 34.00 34.00",
+      "node 800.00 0.00 34.00 34.00", "node 800.00 480.00 34.00 34.00",
+      "node 0.00 480.00 34.00 34.00",
+    }, "\n"))
+    local before, hash = catalog.fingerprint(def)
+    h.assertTrue(not before:find("%-0%.00"), "equivalent zero has one wire spelling")
+    h.assertTrue(catalog.save("signed_zero_road", def))
+    catalog.refresh()
+    local saved = catalog.find("signed_zero_road").def
+    local after, savedHash = catalog.fingerprint(saved)
+    catalog.remove("signed_zero_road")
+    h.assertEq(after, before, "Lua reload keeps the canonical road")
+    h.assertEq(savedHash, hash, "the persisted road keeps its fingerprint")
+    h.assertEq(saved.nodes[1].x, 0, "the coordinate stays at zero")
+    h.assertEq(saved.startPoint.angle, 0, "the start angle stays at zero")
+  end)
+
   h.it("reads the list, and leaves out what isn't a track", function()
     local def = sent("ONLINE LOOP")
     local tracks = online.parse(reply({

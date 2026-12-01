@@ -19,7 +19,11 @@ trap 'rm -rf "$work"' EXIT
 
 mkdir "$work/game"
 cp -r main.lua conf.lua LICENSE assets src "$work/game/"
-sed -i 's/t.window.highdpi = true/t.window.highdpi = false/' "$work/game/conf.lua"
+node - "$work/game/conf.lua" <<'JS'
+const fs = require("node:fs");
+const filename = process.argv[2];
+fs.writeFileSync(filename, fs.readFileSync(filename, "utf8").replace("t.window.highdpi = true", "t.window.highdpi = false"));
+JS
 grep -q 't.window.highdpi = false' "$work/game/conf.lua" || { echo "couldn't patch conf.lua's highdpi" >&2; exit 1; }
 # The browser has no threads, so a first visit would spend most of a minute on a
 # phone rendering sounds. The build renders them here instead and ships the cache:
@@ -39,7 +43,11 @@ cp -r "$folder" "$work/game/soundcache/"
 
 # love.js saves the save folder to IndexedDB only as the page closes. web/bridge.js
 # saves it after the game writes too, which needs FS.syncfs.
-sed -i 's/Module\["FS_unlink"\]=FS.unlink/Module["FS_unlink"]=FS.unlink;Module["FS_syncfs"]=FS.syncfs/' "$work/lovejs/love.js"
+node - "$work/lovejs/love.js" <<'JS'
+const fs = require("node:fs");
+const filename = process.argv[2];
+fs.writeFileSync(filename, fs.readFileSync(filename, "utf8").replace('Module["FS_unlink"]=FS.unlink', 'Module["FS_unlink"]=FS.unlink;Module["FS_syncfs"]=FS.syncfs'));
+JS
 grep -q 'Module\["FS_syncfs"\]=FS.syncfs' "$work/lovejs/love.js" || { echo "couldn't export FS.syncfs from love.js" >&2; exit 1; }
 
 rm -rf "$out"
