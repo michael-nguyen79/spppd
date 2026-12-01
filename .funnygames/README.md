@@ -33,7 +33,7 @@ retains upstream compatibility mode (`-c`), so no threads, external CDN, API,
 service worker, COOP, or COEP headers are needed.
 
 The only changes to the upstream builder are portable Node.js string replacements
-for its two GNU `sed -i` patches. The game source, save identity `spppd`, local
+for its two GNU `sed -i` patches. The save identity `spppd`, local
 settings, records, controls, custom tracks, sound cache behavior, and the existing
 FS.syncfs save bridge remain intact. love.js stores saves in IndexedDB mounted at
 `/home/web_user/love/spppd`; that path does not include the release ID. A release
