@@ -1,0 +1,15 @@
+{
+  "version": "11.5",
+  "linux-x64": {
+    "url": "https://github.com/love2d/love/releases/download/11.5/love-11.5-x86_64.AppImage",
+    "sha256": "65a673406431eff7167a15a032bf7a2e4ba50108e091eb7b176465831f9b5e00"
+  },
+  "darwin-arm64": {
+    "url": "https://github.com/love2d/love/releases/download/11.5/love-11.5-macos.zip",
+    "sha256": "6795bb3a1656af6a2fdfe741e150787b481886d3a280327a261a3fdded586913"
+  },
+  "darwin-x64": {
+    "url": "https://github.com/love2d/love/releases/download/11.5/love-11.5-macos.zip",
+    "sha256": "6795bb3a1656af6a2fdfe741e150787b481886d3a280327a261a3fdded586913"
+  }
+}
